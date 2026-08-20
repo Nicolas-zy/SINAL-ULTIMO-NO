@@ -1,0 +1,129 @@
+  :root{
+    --bg: #090714;
+    --grid: #16112a;
+    --player: #4fd1c5;
+    --enemy-chaser: #ff5d5d;
+    --enemy-orbiter: #ffb84f;
+    --enemy-brute: #b26bff;
+    --hud: #e6edf3;
+    --dim: #5b6577;
+  }
+  *{ box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select:none; }
+  html,body{
+    margin:0; padding:0; width:100%; height:100%;
+    background: var(--bg);
+    overflow:hidden;
+    font-family: 'Courier New', ui-monospace, monospace;
+    color: var(--hud);
+    touch-action:none;
+  }
+  #wrap{ position:relative; width:100vw; height:100vh; }
+  canvas{ display:block; width:100%; height:100%; background:var(--bg); }
+
+  #hud{
+    position:absolute; top:0; left:0; right:0;
+    display:flex; justify-content:space-between; align-items:flex-start;
+    padding: 14px 16px;
+    pointer-events:none;
+    letter-spacing: 1px;
+  }
+  #hud .label{ font-size:10px; color:var(--dim); }
+  #hud .value{ font-size:20px; font-weight:bold; }
+  #hearts{ display:flex; gap:6px; margin-top:4px; }
+  .heart{ width:14px; height:14px; background:var(--enemy-chaser); clip-path: polygon(50% 15%, 61% 0%, 78% 0%, 100% 22%, 100% 40%, 50% 100%, 0% 40%, 0% 22%, 22% 0%, 39% 0%); }
+  .heart.off{ background:#2a2f3a; }
+
+  #minimap{
+    position:absolute; top:14px; right:14px;
+    width:110px; height:110px;
+    border:1px solid #2a3140;
+    background: rgba(255,255,255,0.02);
+  }
+  #center-msg{
+    position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+    text-align:center; pointer-events:none;
+  }
+  #center-msg h1{ font-size:28px; letter-spacing:4px; margin:0 0 8px; color:var(--hud); }
+  #center-msg p{ font-size:12px; color:var(--dim); margin:4px 0; }
+  #center-msg button{
+    pointer-events:all;
+    margin-top:14px; padding:10px 22px;
+    background:var(--player); color:#06201d; border:none;
+    font-family:inherit; font-weight:bold; letter-spacing:2px;
+    font-size:13px; cursor:pointer;
+  }
+  .hidden{ display:none !important; }
+
+  #wave-banner{
+    position:absolute; bottom:18px; left:50%; transform:translateX(-50%);
+    font-size:11px; color:var(--dim); letter-spacing:2px; pointer-events:none;
+  }
+
+  #key-hints{
+    position:absolute; bottom:16px; left:16px;
+    display:flex; gap:14px; pointer-events:none;
+  }
+  .key-hint{ display:flex; align-items:center; gap:6px; }
+  .key-hint .keys{ display:flex; gap:3px; }
+  .k{
+    width:22px; height:22px; border:1px solid #2a3140; border-radius:3px;
+    display:flex; align-items:center; justify-content:center;
+    font-size:10px; color:var(--dim); background: rgba(255,255,255,0.02);
+  }
+  .k.wide{ width:auto; padding:0 8px; }
+  .key-hint .desc{ font-size:10px; color:var(--dim); letter-spacing:1px; }
+
+  #crosshair{
+    position:absolute; width:16px; height:16px; pointer-events:none;
+    transform:translate(-50%,-50%);
+    display:none;
+  }
+  #crosshair::before, #crosshair::after{
+    content:''; position:absolute; background: var(--player); opacity:0.6;
+  }
+  #crosshair::before{ left:7px; top:0; width:2px; height:16px; }
+  #crosshair::after{ left:0; top:7px; width:16px; height:2px; }
+
+  /* Seleção de fase e fase concluída reaproveitam o layout de #center-msg */
+  #level-select, #level-complete{
+    position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+    text-align:center; width:min(90vw, 380px);
+  }
+  #level-select h1, #level-complete h1{
+    font-size:24px; letter-spacing:4px; margin:0 0 8px; color:var(--hud);
+  }
+  #level-select p, #level-complete p{ font-size:12px; color:var(--dim); margin:4px 0 16px; }
+
+  #level-list{
+    display:flex; flex-direction:column; gap:8px;
+    max-height:50vh; overflow-y:auto;
+  }
+  .level-btn{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:12px 16px;
+    background: rgba(255,255,255,0.03);
+    border:1px solid #2a3140;
+    color: var(--hud);
+    font-family:inherit; font-size:13px; letter-spacing:1px;
+    cursor:pointer; text-align:left;
+  }
+  .level-btn:hover:not(:disabled){ border-color: var(--player); }
+  .level-btn:disabled{
+    color: var(--dim); cursor:not-allowed; opacity:0.6;
+  }
+  .level-btn .level-name{ font-weight:bold; }
+  .level-btn .level-meta{ font-size:10px; color:var(--dim); }
+
+  #level-complete button, #level-select button{
+    pointer-events:all;
+    margin-top:10px; padding:10px 22px;
+    background:var(--player); color:#06201d; border:none;
+    font-family:inherit; font-weight:bold; letter-spacing:2px;
+    font-size:13px; cursor:pointer;
+    width:100%;
+  }
+  .secondary-btn{
+    background:transparent !important; color:var(--dim) !important;
+    border:1px solid #2a3140 !important; font-weight:normal !important;
+    letter-spacing:1px !important; font-size:11px !important;
+  }

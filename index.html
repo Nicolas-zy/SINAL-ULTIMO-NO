@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SINAL // ÚLTIMO NÓ</title>
+<link rel="stylesheet" href="src/css/style.css">
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div>
+      <div class="label">PONTOS</div>
+      <div class="value" id="score">0</div>
+    </div>
+    <div>
+      <div class="label" style="text-align:right">INTEGRIDADE</div>
+      <div id="hearts"></div>
+    </div>
+  </div>
+
+  <canvas id="minimap"></canvas>
+
+  <div id="wave-banner"><span id="level-name-label">SETOR 1</span> · onda <span id="wave-num">1</span>/<span id="wave-total">3</span></div>
+
+  <div id="key-hints">
+    <div class="key-hint">
+      <div class="keys">
+        <div class="k">W</div><div class="k">A</div><div class="k">S</div><div class="k">D</div>
+      </div>
+      <div class="desc">MOVER</div>
+    </div>
+    <div class="key-hint">
+      <div class="keys"><div class="k wide">MOUSE</div></div>
+      <div class="desc">MIRA</div>
+    </div>
+    <div class="key-hint">
+      <div class="keys"><div class="k wide">ESC</div></div>
+      <div class="desc">PAUSAR</div>
+    </div>
+  </div>
+
+  <div id="crosshair"></div>
+
+  <div id="center-msg">
+    <h1>SINAL // ÚLTIMO NÓ</h1>
+    <p>você é a última nave-drone protegendo o satélite "Nó"</p>
+    <p>WASD para mover · mouse para mirar · sobreviva à invasão</p>
+    <button id="start-btn">SELECIONAR SETOR</button>
+  </div>
+
+  <div id="level-select" class="hidden">
+    <h1>SETORES</h1>
+    <p id="level-select-sub">escolha um setor desbloqueado</p>
+    <div id="level-list"></div>
+    <button id="reset-progress-btn" class="secondary-btn">apagar progresso</button>
+  </div>
+
+  <div id="level-complete" class="hidden">
+    <h1>SETOR CONCLUÍDO</h1>
+    <p id="level-complete-score">pontos: 0</p>
+    <p id="level-complete-sub"></p>
+    <button id="next-level-btn">PRÓXIMO SETOR</button>
+    <button id="back-to-map-btn" class="secondary-btn">voltar ao mapa</button>
+  </div>
+</div>
+
+<script src="src/js/game.js"></script>
+</body>
+</html>
