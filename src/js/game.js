@@ -1152,7 +1152,7 @@
     for(const f of loreFragments){
       if(f.collected) continue;
       const d = Math.hypot(player.x-f.x, player.y-f.y);
-      if(d < f.r + PICKUP_R){
+      if(d < f.r + PICKUP_R*DK.pick){
         f.collected = true;
         SFX.levelComplete();
         spawnParticles(f.x, f.y, '#ffb84f', 16);
@@ -1173,7 +1173,7 @@
     for(const r of explorationResources){
       if(r.collected) continue;
       const d = Math.hypot(player.x-r.x, player.y-r.y);
-      if(d < r.r + PICKUP_R){
+      if(d < r.r + PICKUP_R*DK.pick){
         r.collected = true;
         explorationCollected++;
         SFX.qteHit();
@@ -1184,7 +1184,7 @@
     // coleta da arma "encontrada", se essa fase tiver uma
     if(weaponPickup && !weaponPickup.collected){
       const d = Math.hypot(player.x-weaponPickup.x, player.y-weaponPickup.y);
-      if(d < weaponPickup.r + PICKUP_R){
+      if(d < weaponPickup.r + PICKUP_R*DK.pick){
         weaponPickup.collected = true;
         const weapon = WEAPONS.find(w => w.key === weaponPickup.weaponKey);
         if(weapon && !progress.weapons.includes(weapon.key)){
@@ -1283,9 +1283,10 @@
 
     const NODE_R = 30;
     // rota sinuosa (uma onda suave em vez do zigue-zague seco); a curva é a mesma sempre, então não muda entre aberturas
+    const wiGap = LEVELS.findIndex(l => l.wormhole), ciGap = LEVELS.findIndex(l => l.planetId === 'consciencia'); // mais espaço depois do buraco de minhoca e da Consciência
     const points = LEVELS.map((_, i) => ({
       x: Math.round(150 + 68*Math.sin(i*0.85 + 0.6)),
-      y: 70 + i * 112,
+      y: 70 + i * 112 + (wiGap >= 0 && i > wiGap ? 44 : 0) + (ciGap >= 0 && i > ciGap ? 44 : 0),
     }));
 
     // o "quadro" do desenho (viewBox) cresce sozinho conforme o número de
@@ -1350,13 +1351,13 @@
     actText(14, 22, 'ATO I', 'start');
     const wi = LEVELS.findIndex(l => l.wormhole);
     if(wi >= 0 && wi < LEVELS.length - 1){
-      const ay = Math.round((points[wi].y + points[wi+1].y)/2);
+      const ay = points[wi].y + 100;
       svg.appendChild(svgEl('line', { x1:20, y1:ay, x2:280, y2:ay, class:'act-line' }));
       actText(150, ay - 8, 'ATO II');
     }
     const ci = LEVELS.findIndex(l => l.planetId === 'consciencia'); // ATO III começa depois da Consciência
     if(ci >= 0 && ci < LEVELS.length - 1){
-      const ay = Math.round((points[ci].y + points[ci+1].y)/2);
+      const ay = points[ci].y + 100;
       svg.appendChild(svgEl('line', { x1:20, y1:ay, x2:280, y2:ay, class:'act-line' }));
       actText(150, ay - 8, 'ATO III');
     }
@@ -1978,6 +1979,10 @@
     graphicsQuality: 'high', // 'low' | 'medium' | 'high' | 'auto'
     showFPS: false, screenShake: true, visualEffects: true,
     vibration: true, autoSave: true, showGrid: true, manualFire: false,
+    sensitivity: 100, // sensibilidade do toque (50 a 200%): quanto o joystick responde e a rapidez com que a nave gira
+    difficulty: 'normal', // 'easy' | 'normal' | 'hard'
+    touchAssist: IS_TOUCH_DEVICE, // assistência de toque: tiros e inimigos mais lentos, mais proteção após dano, tiro mais rápido
+    autoFullscreen: IS_TOUCH_DEVICE, // celular: entra em tela cheia no primeiro toque (some a barra do navegador)
     touchControls: IS_TOUCH_DEVICE, // joystick e botões na tela (ligado sozinho em aparelhos de toque)
     textScale: 100, textSpeed: 1, highContrast: false, // acessibilidade: tamanho (%), velocidade do texto (0 lento a 3 instantâneo), contraste
   };
@@ -2002,6 +2007,26 @@
   }
 
   let settings = loadSettings();
+
+  // Tela cheia (celular) e escala dos menus pela altura da janela: em celular na horizontal sobra pouca altura, então as telas de
+  // menu encolhem na proporção (variável CSS --ui-fit, usada com zoom no style.css) para caber inteiras, com todos os botões.
+  function fitUI(){ document.documentElement.style.setProperty('--ui-fit', String(Math.max(0.5, Math.min(1, window.innerHeight/600)))); }
+  window.addEventListener('resize', fitUI); fitUI();
+  function enterFullscreen(){
+    const el = document.documentElement; if(document.fullscreenElement || !(el.requestFullscreen || el.webkitRequestFullscreen)) return;
+    const p = (el.requestFullscreen || el.webkitRequestFullscreen).call(el, { navigationUI: 'hide' });
+    if(p && p.then) p.then(() => { if(screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); }).catch(() => {});
+  }
+  // O navegador só aceita tela cheia depois de um toque SOLTO do jogador (pointerup/click; o pointerdown não conta).
+  // Tenta a cada toque até conseguir; depois que entrou, não força de novo se o jogador sair.
+  let fullscreenDone = false;
+  const syncFsButton = () => {
+    const inFs = !!document.fullscreenElement; if(inFs) fullscreenDone = true;
+    const b = document.getElementById('fs-btn'); if(b) b.classList.toggle('hidden', inFs || !IS_TOUCH_DEVICE);
+  };
+  document.addEventListener('fullscreenchange', syncFsButton); syncFsButton();
+  document.addEventListener('pointerup', () => { if(!fullscreenDone && IS_TOUCH_DEVICE && settings.autoFullscreen) enterFullscreen(); });
+  const fsBtn = document.getElementById('fs-btn'); if(fsBtn) fsBtn.addEventListener('click', enterFullscreen);
 
   // Acessibilidade: tamanho do texto (variável CSS) e alto contraste (classe no body). Chamada ao carregar e ao mudar a opção.
   const TEXT_SPEED_LABELS = ['Lento', 'Normal', 'Rápido', 'Instantâneo'];
@@ -2135,6 +2160,8 @@
 
     return {
       unlock(){ ensureCtx(); if(ctx.state === 'suspended') ctx.resume(); },
+      suspendCtx(){ if(ctx && ctx.state === 'running') ctx.suspend(); }, // pausa todo o áudio sintetizado
+      resumeCtx(){ if(ctx && ctx.state === 'suspended') ctx.resume(); },
       isMuted(){ return settings.muted; },
       toggleMute(){
         settings.muted = !settings.muted;
@@ -2196,6 +2223,11 @@
       qteMiss(){ tone(160, 0.25, 'sawtooth', 0.18, 90); },
       corePulse(){ tone(220, 0.4, 'sine', 0.16, 700); },
       typeTick(){ tone(1100 + Math.random()*200, 0.03, 'square', 0.05); },
+      // cena final do Nó: batimento do coração do Nó (dois toques graves), crescendo, pulso grave e acorde de luz
+      heartbeat(v){ v = v == null ? 1 : v; tone(62, 0.16, 'sine', 0.34*v, 38); setTimeout(() => tone(54, 0.2, 'sine', 0.26*v, 34), 170); },
+      swell(){ tone(110, 6, 'sine', 0.11, 330); tone(165, 6, 'triangle', 0.05, 495); },
+      lowPulse(){ tone(48, 2.4, 'sine', 0.3, 38); },
+      whiteChord(){ tone(261.6, 3.2, 'sine', 0.1); tone(392, 3.2, 'sine', 0.08); tone(523.3, 3.2, 'sine', 0.06); noiseBurst(0.8, 0.12, 4000); },
       uiClick(){ tone(520, 0.07, 'sine', 0.12, 700); },
       levelComplete(){
         tone(440, 0.18, 'sine', 0.18, 660);
@@ -2336,7 +2368,7 @@
   // SHIP_SCALE mexe no raio da nave (desenho e colisão juntos); ENEMY_SCALE no raio dos inimigos e dos tiros deles.
   // PICKUP_R mantém o raio de coleta antigo, para pegar fragmentos e itens não ficar mais difícil.
   const SHIP_SCALE = 0.65, ENEMY_SCALE = 0.8, PICKUP_R = 12;
-  const scaleEnemy = e => { if(e && e.r) e.r = Math.round(e.r*ENEMY_SCALE*10)/10; return e; };
+  const scaleEnemy = e => { if(e && e.r) e.r = Math.round(e.r*ENEMY_SCALE*10)/10; if(e && e.speed) e.speed *= DK.enemy; return e; };
 
   const player = {
     x: WORLD.w/2, y: WORLD.h/2, r: 12*SHIP_SCALE,
@@ -2471,6 +2503,17 @@
   // nos planetas ele é o botão de atirar (os planetas dependem de controlar o tiro); nas fases do espaço ele
   // aparece só no tiro manual, como analógico de mira. No tiro automático a mira vai sozinha no inimigo mais próximo.
   const TOUCH = { move: { x: 0, y: 0 }, aim: { x: 0, y: 0, on: false }, visible: false };
+  // Fatores de jogabilidade: dificuldade (fácil/normal/difícil) e assistência de toque (só com os controles de toque na tela).
+  // bullet = velocidade dos tiros inimigos; enemy = velocidade dos inimigos; invuln = proteção depois de levar dano;
+  // fire = intervalo entre tiros da nave (menor = mais rápido); pick = raio de coleta.
+  const DK = { bullet: 1, enemy: 1, invuln: 1, fire: 1, pick: 1 };
+  function recalcDiff(){
+    const D = { easy: { bullet: 0.82, enemy: 0.88, invuln: 1.35, fire: 0.9 }, normal: { bullet: 1, enemy: 1, invuln: 1, fire: 1 }, hard: { bullet: 1.15, enemy: 1.1, invuln: 0.8, fire: 1.05 } };
+    const d = D[settings.difficulty] || D.normal, a = (settings.touchAssist && TOUCH.visible) ? { bullet: 0.85, enemy: 0.9, invuln: 1.4, fire: 0.85, pick: 1.3 } : { bullet: 1, enemy: 1, invuln: 1, fire: 1, pick: 1 };
+    DK.bullet = d.bullet*a.bullet; DK.enemy = d.enemy*a.enemy; DK.invuln = d.invuln*a.invuln; DK.fire = d.fire*a.fire; DK.pick = a.pick;
+  }
+  const hudLeft = () => TOUCH.visible ? 200 : 16; // com o joystick na tela, os medidores dos planetas saem de baixo dele
+  const PLANET_ACTION = { chrono: 'TEMPO', matter: 'ONDA', bloom: 'CARDUME' }; // mecânicas que usam ESPAÇO e o nome do botão de toque
   function setupTouchControls(){
     const root = document.getElementById('touch-controls'); if(!root) return;
     const bindStick = (el, onChange) => {
@@ -2481,11 +2524,17 @@
       const end = e => { if(e.pointerId !== id) return; id = null; knob.style.transform = ''; onChange(0, 0, false); };
       el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
     };
-    bindStick(document.getElementById('tc-move'), (x, y) => { const m = Math.hypot(x, y); TOUCH.move.x = m < 0.12 ? 0 : x; TOUCH.move.y = m < 0.12 ? 0 : y; });
+    bindStick(document.getElementById('tc-move'), (x, y) => { // sensibilidade: com valor alto, metade do curso do joystick já dá a velocidade máxima
+      const m = Math.hypot(x, y), s = Math.min(1, m*(settings.sensitivity || 100)/100);
+      if(m < 0.1){ TOUCH.move.x = 0; TOUCH.move.y = 0; } else { TOUCH.move.x = x/m*s; TOUCH.move.y = y/m*s; }
+    });
     bindStick(document.getElementById('tc-aim'), (x, y, on) => { TOUCH.aim.x = x; TOUCH.aim.y = y; TOUCH.aim.on = on; });
     const press = k => window.dispatchEvent(new KeyboardEvent('keydown', { key: k }));
     document.getElementById('tc-pause').addEventListener('pointerdown', e => { e.preventDefault(); press('Escape'); });
-    document.getElementById('tc-time').addEventListener('pointerdown', e => { e.preventDefault(); press(' '); });
+    const act = document.getElementById('tc-action');
+    act.addEventListener('pointerdown', e => { e.preventDefault(); keys[' '] = true; press(' '); });
+    const actEnd = () => { keys[' '] = false; };
+    act.addEventListener('pointerup', actEnd); act.addEventListener('pointercancel', actEnd); act.addEventListener('pointerleave', actEnd);
   }
   setupTouchControls();
   // Chamada a cada quadro: mostra/esconde os controles conforme a tela e converte o toque em mira/tiro.
@@ -2495,15 +2544,18 @@
     const playing = inPlanet ? (!planetPaused && (planetPhase === 'run' || planetPhase === 'boss')) : (running && gameMode !== 'credits');
     const show = !!settings.touchControls && playing && !storyOpen;
     if(show !== TOUCH.visible){
-      TOUCH.visible = show; root.classList.toggle('hidden', !show);
+      TOUCH.visible = show; root.classList.toggle('hidden', !show); document.body.classList.toggle('touch-on', show); recalcDiff();
       if(!show){ TOUCH.move.x = TOUCH.move.y = 0; TOUCH.aim.on = false; mouse.held = false; }
     }
     if(!show) return;
     const wantAim = inPlanet || settings.manualFire; // o controle da direita só aparece quando faz falta
     document.getElementById('tc-aim').classList.toggle('hidden', !wantAim);
-    document.getElementById('tc-time').classList.toggle('hidden', !(inPlanet && planetCfg && planetCfg.mechanic && planetCfg.mechanic.type === 'chrono'));
+    const actName = inPlanet && planetCfg && planetCfg.mechanic ? PLANET_ACTION[planetCfg.mechanic.type] : null, actEl = document.getElementById('tc-action');
+    actEl.classList.toggle('hidden', !actName); if(actName) actEl.textContent = actName;
     document.getElementById('crosshair').style.display = 'none';
-    if(inPlanet){ mouse.held = TOUCH.aim.on; return; } // planeta: tocar = atirar
+    if(inPlanet){ // planeta: tocar = atirar; a mira (usada pelo cardume da Vida) fica à frente da nave
+      mouse.held = TOUCH.aim.on; const sc = planetScale(); mouse.x = (player.x - planetCam.x + 380)*sc; mouse.y = (player.y - planetCam.y)*sc; return;
+    }
     if(settings.manualFire){ // tiro manual: analógico de mira
       mouse.held = TOUCH.aim.on;
       if(TOUCH.aim.on){ mouse.x = player.x - camera.x + TOUCH.aim.x*300; mouse.y = player.y - camera.y + TOUCH.aim.y*300; }
@@ -2543,11 +2595,22 @@
   window.addEventListener('mouseleave', ()=> crosshair.style.display = 'none');
 
   // ---------- Pausa ----------
+  // Pausa de áudio: segura (ou solta) o áudio sintetizado e as músicas de arquivo que estiverem tocando.
+  let audioHeld = false, heldMusic = [], pausedByPlayer = false;
+  function holdAudio(hold){
+    if(hold === audioHeld) return; audioHeld = hold;
+    if(hold){ SFX.suspendCtx(); heldMusic = [levelMusicEl, menuMusicEl].filter(e => e && !e.paused); heldMusic.forEach(e => e.pause()); }
+    else { SFX.resumeCtx(); heldMusic.forEach(e => { const p = e.play(); if(p && p.catch) p.catch(() => {}); }); heldMusic = []; }
+  }
+  document.addEventListener('visibilitychange', () => { // trocou de app ou apagou a tela: silencia; volta ao normal só se o jogador não tinha pausado
+    if(document.hidden) holdAudio(true); else if(!pausedByPlayer) holdAudio(false);
+  });
   function togglePause(){
     if(!running && !gameOverFlag) return; // ainda na tela inicial
     if(gameOverFlag) return;
     if(phaseState) return; // não pausa no meio do QTE/cutscene de fim de fase
     running = !running;
+    pausedByPlayer = !running; holdAudio(!running);
     const msg = document.getElementById('center-msg');
     document.getElementById('pause-config-btn').classList.toggle('hidden', running);
     if(!running){
@@ -2741,7 +2804,7 @@
   }
 
   function endGameHunt(){
-    gameOverFlag = true;
+    gameOverFlag = true; fadeOutLevelMusic(500);
     SFX.stopDrone(); SFX.stopEngine();
     bankScrap();
     showGameOverScreen('O ALVO ESCAPOU', 'ele sumiu entre os destroços antes que você chegasse perto o bastante.', `PONTUAÇÃO ${score}`);
@@ -2820,7 +2883,7 @@
   }
 
   function endGameEscape(){
-    gameOverFlag = true;
+    gameOverFlag = true; fadeOutLevelMusic(500);
     SFX.stopDrone(); SFX.stopEngine();
     bankScrap();
     showGameOverScreen('A ZONA COLAPSOU', 'não deu tempo. o setor inteiro atrás de você já não existe mais.', `PONTUAÇÃO ${score}`);
@@ -2881,7 +2944,7 @@
     }
     SFX.playerHit();
     player.hp -= amount;
-    player.invuln = 1.0;
+    player.invuln = 1.0*DK.invuln;
     spawnParticles(player.x, player.y, '#ff5d5d', 10);
     triggerShake(9);
     if(settings.vibration && navigator.vibrate) navigator.vibrate(60);
@@ -2937,7 +3000,7 @@
     if(noseTarget !== null){
       let dAim = noseTarget - shipAimVis; dAim = Math.atan2(Math.sin(dAim), Math.cos(dAim));
       const maxStep = NOSE_TURN * dt;
-      shipAimVis += Math.max(-maxStep, Math.min(maxStep, dAim * Math.min(1, dt*16)));
+      shipAimVis += Math.max(-maxStep, Math.min(maxStep, dAim * Math.min(1, dt*16*(TOUCH.visible ? (settings.sensitivity || 100)/100 : 1))));
     }
     const lat = -player.vx*Math.sin(shipAimVis) + player.vy*Math.cos(shipAimVis); // velocidade lateral relativa ao nariz // velocidade lateral relativa à mira
     shipBank += (Math.max(-0.14, Math.min(0.14, lat/player.speed*0.18)) - shipBank) * Math.min(1, dt*8);
@@ -3099,7 +3162,7 @@
 
     // balas
     for(const b of bullets){
-      b.x += b.vx*dt; b.y += b.vy*dt; b.life -= dt;
+      const bk = b.enemyBullet ? DK.bullet : 1; b.x += b.vx*dt*bk; b.y += b.vy*dt*bk; b.life -= dt;
     }
     bullets = bullets.filter(b=>b.life>0);
 
@@ -4397,7 +4460,7 @@
     }
     player.maxHp = 5 + (u.hp || 0);
     player.speed = 260 * (1 + 0.08*(u.speed || 0));
-    player.shootInterval = 0.32 * (1 - 0.08*(u.firerate || 0));
+    recalcDiff(); player.shootInterval = 0.32 * (1 - 0.08*(u.firerate || 0)) * DK.fire;
     // novas melhorias (só valem se a melhoria estiver liberada pelo planeta)
     const on = k => { const d = UPGRADES.find(x => x.key === k); return d && upgradeUnlocked(d) ? (u[k] || 0) : 0; };
     const sl = on('shield'); player.shieldInterval = sl ? 20 - 2*sl : 0; player.shieldReady = sl > 0; player.shieldT = 0;
@@ -4526,6 +4589,7 @@
   }
 
   function playStoryIntro(pages, onDone){
+    if(!pages || !pages.length){ if(onDone) onDone(); return; } // sem páginas: segue direto (antes a tela abria vazia e travava)
     SFX.unlock();
     introPages = pages;
     introPageIndex = 0;
@@ -5072,7 +5136,7 @@
   let planetBullets = [];      // tiros do jogador
   let planetEnemyBullets = []; // tiros dos drones
   let planetLastEnemyShot = 0;
-  function planetEnemyFire(b){ if(b.r) b.r *= ENEMY_SCALE; planetEnemyBullets.push(b); const n = performance.now(); if(n - planetLastEnemyShot > 90){ planetLastEnemyShot = n; SFX.enemyShoot(); } } // empurra o tiro e toca o som (com folga entre sons)
+  function planetEnemyFire(b){ if(b.r) b.r *= ENEMY_SCALE; if(b.vx !== undefined){ b.vx *= DK.bullet; b.vy = (b.vy || 0)*DK.bullet; } planetEnemyBullets.push(b); const n = performance.now(); if(n - planetLastEnemyShot > 90){ planetLastEnemyShot = n; SFX.enemyShoot(); } } // empurra o tiro e toca o som (com folga entre sons)
   let planetSpawnTimer = 0;
   let planetScore = 0;
   let planetShipTilt = 0;  // inclinação suavizada da nave (só visual)
@@ -5113,6 +5177,7 @@
   // Mancha de breu: nasce crescendo, fica `life` s e some encolhendo (0..1)
   function planetBlotScale(b){ return Math.min(1, b.t/0.8) * Math.max(0, Math.min(1, (b.life - b.t)/0.6)); }
   let matterCp = 0; // Matéria: zona do checkpoint (0 = começo); zera ao entrar no planeta pelo mapa
+  let planetMusicCp = 0; // ponto (segundos) da trilha de arquivo no checkpoint; 0 ao entrar no planeta pelo mapa
   let matterBloomCp = 0; // Vida: progresso (floresta acordada) guardado no checkpoint
   let planetLight = 1;   // 0..1: quanto o planeta está "aceso"; a Vida sobe conforme a floresta acorda e clareia o fundo
   let planetPaused = false; // pausa dentro do planeta (ESC)
@@ -5313,7 +5378,7 @@
         if(planetZoneIdx > st.zi){ // zona nova: cura 1, vira checkpoint e mostra as legendas
           if(st.zi >= 0) player.hp = Math.min(player.maxHp, player.hp + 1);
           if(st.zi >= 0) SFX.zone();
-          st.zi = matterCp = planetZoneIdx; st.zt0 = st.t; st.gs = []; // ecos novos na zona nova
+          st.zi = matterCp = planetZoneIdx; planetMusicCp = musicNow(); st.zt0 = st.t; st.gs = []; // ecos novos na zona nova
           const say = planetCfg.zones[st.zi].say; st.cap = say ? { lines: say, t: 0 } : null;
         }
         if(st.cap) st.cap.t += dt;
@@ -5629,10 +5694,10 @@
       },
       drawFront(M){ // HUD da onda de choque e do chefe de desvio (tempo que falta) e legendas da dúvida do player, no rodapé
         if(M.shock && planetPhase === 'run'){ // recarga da onda de choque (ESPAÇO)
-          const cd = planetMechState.swCd || 0, k = 1 - cd/M.shock.cd, hx = 64, hy = canvas.height - 64;
+          const cd = planetMechState.swCd || 0, k = 1 - cd/M.shock.cd, hx = TOUCH.visible ? 250 : 64, hy = canvas.height - 64;
           ctx.save(); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.beginPath(); ctx.arc(hx, hy, 22, 0, 6.283); ctx.stroke();
           ctx.strokeStyle = cd > 0 ? 'rgba(111,255,211,0.45)' : 'rgba(111,255,211,0.95)'; ctx.beginPath(); ctx.arc(hx, hy, 22, -Math.PI/2, -Math.PI/2 + 6.283*k); ctx.stroke();
-          ctx.fillStyle = 'rgba(215,226,255,0.85)'; ctx.font = '11px monospace'; ctx.textAlign = 'center'; ctx.fillText(cd > 0 ? cd.toFixed(1) + 's' : 'onda', hx, hy + 4); ctx.fillText('ESPAÇO', hx, hy + 40); ctx.restore();
+          ctx.fillStyle = 'rgba(215,226,255,0.85)'; ctx.font = '11px monospace'; ctx.textAlign = 'center'; ctx.fillText(cd > 0 ? cd.toFixed(1) + 's' : 'onda', hx, hy + 4); ctx.fillText(TOUCH.visible ? '' : 'ESPAÇO', hx, hy + 40); ctx.restore();
         }
         const B = planetMechState.boss;
         if(B && planetPhase === 'run'){
@@ -5766,7 +5831,7 @@
         };
         if(planetZoneIdx > st.zi){ // zona nova: cura 1, vira checkpoint (guarda o progresso) e mostra as legendas
           if(st.zi >= 0){ player.hp = Math.min(player.maxHp, player.hp + 1); SFX.zone(); }
-          st.zi = matterCp = planetZoneIdx; matterBloomCp = st.bloom;
+          st.zi = matterCp = planetZoneIdx; matterBloomCp = st.bloom; planetMusicCp = musicNow();
           const say = planetCfg.zones[st.zi].say; st.cap = say ? { lines: say, t: 0 } : null;
         }
         if(st.cap) st.cap.t += dt;
@@ -6215,7 +6280,7 @@
           const a = Math.min(1, st.t/0.8, (9 - st.t)/1);
           hudSay(['ATIRAR E CORRER ACENDEM O SINAL. FIQUE QUIETO PARA ESFRIAR.', 'ACIMA DO LIMITE (|), AS SENTINELAS E O CHEFE TE ENXERGAM.'], '#bdf2ff', 3, a, true);
         }
-        const bw = 220, bh = 12, bx = 16, by = H - 34, f = st.signal/100;
+        const bw = 220, bh = 12, bx = hudLeft(), by = H - 34, f = st.signal/100;
         ctx.save();
         ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
         const bg = ctx.createLinearGradient(bx, 0, bx + bw, 0);
@@ -6288,7 +6353,7 @@
           const a = Math.min(1, st.t/0.8, (9 - st.t)/1);
           hudSay(['ATIRAR ACENDE O PULSO. FIQUE QUIETO PARA ACALMAR O ROSTO.', 'CALADO ELE FALA. GRITANDO, ELE ATACA MAIS RÁPIDO.'], '#d6c4ff', 3, a, true);
         }
-        const bw = 220, bh = 12, bx = 16, by = H - 34, f = st.pulse/100, lab = { calm: 'CALMO', uneasy: 'INQUIETO', furious: 'FURIOSO' }[st.mood];
+        const bw = 220, bh = 12, bx = hudLeft(), by = H - 34, f = st.pulse/100, lab = { calm: 'CALMO', uneasy: 'INQUIETO', furious: 'FURIOSO' }[st.mood];
         ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
         const bg = ctx.createLinearGradient(bx, 0, bx + bw, 0); bg.addColorStop(0, '#9a7bff'); bg.addColorStop(M.mood.uneasy/100, '#d6a8ff'); bg.addColorStop(M.mood.furious/100, '#ffd27a'); bg.addColorStop(1, '#ff5d5d');
         ctx.fillStyle = bg; ctx.fillRect(bx, by, bw*f, bh);
@@ -6405,7 +6470,7 @@
           const want = st.t - B.echo.delay, s = st.hist.find(h => h.t >= want) || st.hist[0];
           if(s){ gh.ok = true; gh.x = planetCam.x + s.x; gh.y = s.y; }
           if(gh.ok && gh.fireT <= 0){ gh.fireT = B.echo.fireEvery; const a = Math.atan2(player.y - gh.y, player.x - gh.x); planetEnemyFire({ x: gh.x, y: gh.y, vx: Math.cos(a)*B.echo.speed, vy: Math.sin(a)*B.echo.speed, r: 5 }); }
-          if(gh.ok && player.invuln <= 0 && Math.hypot(player.x - gh.x, player.y - gh.y) < player.r + 10){ player.hp--; player.invuln = 1.1; SFX.playerHit(); spawnParticles(player.x, player.y, '#7fe8ff', 10); }
+          if(gh.ok && player.invuln <= 0 && Math.hypot(player.x - gh.x, player.y - gh.y) < player.r + 10){ player.hp--; player.invuln = 1.1*DK.invuln; SFX.playerHit(); spawnParticles(player.x, player.y, '#7fe8ff', 10); }
         }
         st.ghosts = st.ghosts.filter(gh => gh.t < gh.life);
         // fila de disparos agendados (rajadas e anéis)
@@ -6477,7 +6542,7 @@
         if(st.say) hudSay(st.say.text, st.say.big ? '#ffd27a' : '#d6e8ff', st.say.big ? 4 : 2, Math.max(0, Math.min(1, st.say.t/0.4, (st.say.dur - st.say.t)/0.6)), st.say.big);
         if(st.hint && st.t < 9) hudSay(['A BARRA TEMPO ENCHE COM O PASSAR DO TEMPO E AO DESTRUIR ÂNCORAS.', 'COM A BARRA CHEIA, ESPAÇO PARA O TEMPO POR UM INSTANTE.'], '#ffd27a', 3, Math.min(1, st.t/0.8, (9 - st.t)/1), true);
         // medidor TEMPO (canto inferior esquerdo, como os outros planetas)
-        const bw = 220, bh = 12, bx = 16, by = H - 34, ready = st.charge >= 100;
+        const bw = 220, bh = 12, bx = hudLeft(), by = H - 34, ready = st.charge >= 100;
         ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
         const g = ctx.createLinearGradient(bx, 0, bx + bw, 0); g.addColorStop(0, '#c98a3a'); g.addColorStop(1, '#ffd27a');
         ctx.fillStyle = ready ? `rgba(255,226,140,${0.75 + 0.25*Math.sin(tt*10)})` : g; ctx.fillRect(bx, by, bw*st.charge/100, bh);
@@ -6493,11 +6558,27 @@
         const path = ato3Path(), z = planetCfg.zones[0];
         planetMechState = { path, stage: 'run', t: 0, runT: 0, done: false,
           stars: Array.from({ length: 70 }, (_, i) => ({ x: (i*97 % 101)/101, y: (i*53 % 103)/103, die: 0.6 + (i*31 % 100)/100*7 })),
-          hunters: Array.from({ length: 16 }, (_, i) => ({ a: i/16*Math.PI*2 + 0.3, d: 0.6 + (i*7 % 5)/10 })) };
+          hunters: Array.from({ length: 16 }, (_, i) => ({ a: i/16*Math.PI*2 + 0.3, d: 0.6 + (i*7 % 5)/10 })),
+          beatT: 1.2, thump: 0, wT: 2.5, wi: 0, w: null,
+          // as respostas que o jogador colecionou (uma por planeta) voltam como sussurros durante o corredor
+          answers: (() => { const a = Object.values(PLANETS).map(p => p.answer).filter(t => t && progress.loreRead.includes(t)); return a.length ? a : ['tudo o que se esconde deixa um eco.', 'o sinal nunca esteve sozinho.']; })() };
         planetSpeedMul = path === 'pulse' ? M.pulseSpeed : 1; z.spawnMult = path === 'pulse' ? M.pulseSpawn : 0;
       },
       update(M, dt){
         const st = planetMechState, sc = planetScale(), W = canvas.width, H = canvas.height;
+        // batimento do Nó: acelera conforme a nave se aproxima; no encontro, silêncio (as falas pesam mais)
+        st.thump = Math.max(0, st.thump - dt*3.2);
+        const prog = Math.min(1, st.runT/M.runTime[st.path]);
+        let period = 0;
+        if(st.stage === 'run') period = st.path === 'pulse' ? 0.7 - 0.3*prog : 1.25 - 0.7*prog;
+        else if(st.stage === 'cine' && st.path === 'pulse' && st.t < 10) period = 0.38 - 0.18*(st.t/10);
+        else if(st.stage === 'cine' && st.path === 'silence' && st.t < 14) period = 1.3 + st.t*0.25; // desacelera até parar
+        if(period){ st.beatT -= dt; if(st.beatT <= 0){ st.beatT = period; st.thump = 1; SFX.heartbeat(0.6 + 0.4*prog); } }
+        if(st.stage === 'run'){ // sussurros: as respostas dos planetas aparecem nas bordas da tela
+          st.wT -= dt;
+          if(st.wT <= 0 && !st.w){ st.wT = st.path === 'pulse' ? 4.2 : 6; st.w = { text: st.answers[st.wi % st.answers.length], t: 0, side: st.wi % 2, row: st.wi % 3 }; st.wi++; }
+        }
+        if(st.w){ st.w.t += dt; if(st.w.t > 5) st.w = null; }
         if(st.stage === 'run'){
           if(planetPhase === 'run') st.runT += dt;
           if(st.runT >= M.runTime[st.path]){
@@ -6507,6 +6588,8 @@
           }
         } else if(st.stage === 'cine'){
           st.t += dt;
+          if(st.path === 'pulse'){ if(!st.c1 && st.t >= 3){ st.c1 = 1; SFX.swell(); } if(!st.c2 && st.t >= 10){ st.c2 = 1; SFX.whiteChord(); } }
+          else if(!st.c3 && st.t >= 18){ st.c3 = 1; SFX.lowPulse(); }
           if(st.path === 'silence'){ // a nave vai até o Nó
             const tx = planetCam.x + (W*0.7)/sc, ty = planetCam.y + (H*0.45)/sc, k = Math.min(1, dt*0.45); player.x += (tx - player.x)*k; player.y += (ty - player.y)*k; player.vx = player.vy = 0;
           }
@@ -6523,7 +6606,13 @@
         const nx = W*0.7, ny = H*0.45;
         if(st.stage === 'run'){
           const prog = Math.min(1, st.runT/M.runTime[st.path]), r = 24 + H*0.26*Math.pow(prog, 1.7);
-          drawPlanetNo(W*(0.9 - 0.08*prog), H*0.42, r, 0.4 + prog*0.6); // o Nó cresce adiante
+          drawPlanetNo(W*(0.9 - 0.08*prog), H*0.42, r, 0.4 + prog*0.6 + 0.5*st.thump); // o Nó cresce adiante e brilha a cada batida
+          if(st.thump > 0){ const vg = ctx.createRadialGradient(W/2, H/2, H*0.4, W/2, H/2, H*0.95); vg.addColorStop(0, 'rgba(111,255,211,0)'); vg.addColorStop(1, `rgba(${st.path === 'pulse' ? '255,120,90' : '111,255,211'},${0.24*st.thump})`); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H); }
+          if(st.w){ // sussurro: uma resposta que o jogador reuniu pelo caminho
+            const a = Math.max(0, Math.min(1, st.w.t/1, (5 - st.w.t)/1.2))*0.8; ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = '#dce6ff'; ctx.font = 'italic 15px monospace';
+            ctx.textAlign = st.w.side ? 'right' : 'left'; const wx = st.w.side ? W - 30 : 30, wy = H*(0.22 + 0.13*st.w.row);
+            wrap(st.w.text, W*0.36).forEach((l, i) => ctx.fillText(l, wx, wy + i*22)); ctx.restore();
+          }
           if(st.path === 'pulse'){ // caçadores atrás: borda vermelha e luzes que avançam
             const rg = ctx.createLinearGradient(0, 0, W*0.3, 0); rg.addColorStop(0, 'rgba(255,70,50,0.35)'); rg.addColorStop(1, 'rgba(255,70,50,0)'); ctx.fillStyle = rg; ctx.fillRect(0, 0, W*0.3, H);
             for(let i = 0; i < 6; i++){ const y = H*(0.12 + i*0.15) + Math.sin(tt*3 + i)*14; drawGlow(18 + Math.sin(tt*5 + i)*10, y, 40, '#ff4a32', 0.6); }
@@ -7078,7 +7167,7 @@
         return true;
       });
       if(player.invuln <= 0 && Math.hypot(player.x-b.x, player.y-b.y) < player.r + b.r*0.8){
-        player.hp--; player.invuln = 1.1; SFX.playerHit();
+        player.hp--; player.invuln = 1.1*DK.invuln; SFX.playerHit();
         spawnParticles(player.x, player.y, '#ff5d5d', 10);
       }
       if(b.hp <= 0){
@@ -7581,7 +7670,7 @@
       for(let i=0;i<n;i++){
         planetEnemies.push({
           x: spawnX + i*60, y: randY(),
-          r: 16*ENEMY_SCALE, hp: 2, speed: 70 + Math.random()*40, shootCd: 1 + Math.random(),
+          r: 16*ENEMY_SCALE, hp: 2, speed: (70 + Math.random()*40)*DK.enemy, shootCd: 1 + Math.random(),
         });
       }
     } else if((roll -= W[2]) < 0){
@@ -7599,7 +7688,7 @@
 
   // dano padrão dos elementos novos (espinho/torre)
   function hurtPlanetPlayer(color){
-    player.hp--; player.invuln = 1.1;
+    player.hp--; player.invuln = 1.1*DK.invuln;
     player.vx -= 180;
     spawnParticles(player.x, player.y, color, 12);
     SFX.playerHit();
@@ -7667,7 +7756,7 @@
       }
       if(e.x < planetCam.x - 100) return false;
       if(player.invuln <= 0 && Math.hypot(player.x-e.x, player.y-e.y) < player.r+e.r){
-        player.hp--; player.invuln = 1.1; SFX.playerHit();
+        player.hp--; player.invuln = 1.1*DK.invuln; SFX.playerHit();
         spawnParticles(player.x, player.y, '#ff5d5d', 10);
       }
       return true;
@@ -7678,7 +7767,7 @@
       b.x += b.vx*edt; b.y += b.vy*edt;
       if(b.x < planetCam.x - 100 || b.x > planetCam.x + planetVW() + 300 || b.y < -150 || b.y > PLANET_VH + 150) return false;
       if(player.invuln <= 0 && Math.hypot(b.x-player.x, b.y-player.y) < b.r+player.r){
-        player.hp--; player.invuln = 1.1; SFX.playerHit();
+        player.hp--; player.invuln = 1.1*DK.invuln; SFX.playerHit();
         spawnParticles(player.x, player.y, '#ff5d5d', 10);
         return false;
       }
@@ -7689,7 +7778,7 @@
     planetObstacles = planetObstacles.filter(o=>{
       if(o.x < planetCam.x - 100) return false;
       if(player.invuln <= 0 && Math.hypot(player.x-o.x, player.y-o.y) < player.r+o.r){
-        player.hp--; player.invuln = 1.1; SFX.playerHit();
+        player.hp--; player.invuln = 1.1*DK.invuln; SFX.playerHit();
         player.vx -= 180; // pequeno recuo ao bater
         spawnParticles(player.x, player.y, '#ffb84f', 12);
       }
@@ -7842,6 +7931,7 @@
 
   // ---------- Game over da cena do planeta (última fase) ----------
   function triggerPlanetGameOver(){
+    fadeOutLevelMusic(500);
     planetGameOver = true; planetGameOverBusy = false;
     planetBullets = []; planetEnemyBullets = [];
     spawnParticles(player.x, player.y, '#ff5d5d', 40);
@@ -7911,7 +8001,7 @@
   function startPlanetAudio(){
     SFX.stopPlanetMusic();
     const lv = LEVELS[currentLevelIndex] || {}, track = planetCfg.musicTrack || lv.planetMusicTrack;
-    if(track){ SFX.stopDrone(); SFX.stopEngine(); playLevelMusic(track); return; }
+    if(track){ SFX.stopDrone(); SFX.stopEngine(); playLevelMusic(track, planetMusicCp); return; }
     if(levelMusicEl.getAttribute('src') && !levelMusicEl.paused) return;
     SFX.stopDrone(); SFX.stopEngine();
     SFX.startPlanetMusic(planetCfg.id);
@@ -7927,7 +8017,7 @@
   function startPlanetTest(id){ planetHudT0 = performance.now(); hudMsgs.length = 0; planetPaused = false; document.getElementById('center-msg').classList.add('hidden');
     if(id && PLANETS[id]) planetCfg = PLANETS[id]; // sem id: mantém o planeta atual
     loadPlanetSprites(planetCfg);
-    if(id){ matterCp = 0; matterBloomCp = 0; } // entrada nova zera o checkpoint; recomeçar (sem id) volta à zona atual
+    if(id){ matterCp = 0; matterBloomCp = 0; planetMusicCp = 0; } // entrada nova zera o checkpoint; recomeçar (sem id) volta à zona atual
     planetLight = 1;
     ensurePlanetParallax(planetCfg);
     PLANET_VH = planetCfg.vh || 800;
@@ -7971,6 +8061,7 @@
   function togglePlanetPause(){
     if(planetGameOver || planetPhase === 'exit' || (planetPhase === 'ending' && planetEnd && planetEnd.stage !== 'choose')) return;
     planetPaused = !planetPaused;
+    pausedByPlayer = planetPaused; holdAudio(planetPaused);
     const msg = document.getElementById('center-msg');
     document.getElementById('pause-config-btn').classList.toggle('hidden', !planetPaused);
     document.getElementById('pause-exit-btn').classList.toggle('hidden', !planetPaused);
@@ -7983,7 +8074,7 @@
     } else msg.classList.add('hidden');
   }
   function exitPlanetTest(){
-    planetPaused = false; document.getElementById('pause-exit-btn').classList.add('hidden');
+    planetPaused = false; pausedByPlayer = false; holdAudio(false); document.getElementById('pause-exit-btn').classList.add('hidden');
     stopPlanetAudio(true);
     if(planetFromLevel){ returnToLevelFromPlanet(false); return; }
     gameMode = 'space';
@@ -8803,6 +8894,7 @@
   }
 
   function completeLevel(){
+    fadeOutLevelMusic(800);
     running = false;
     SFX.stopDrone(); SFX.stopEngine();
     SFX.levelComplete();
@@ -8831,7 +8923,7 @@
 
   function endGame(){
     running = false;
-    gameOverFlag = true;
+    gameOverFlag = true; fadeOutLevelMusic(500);
     SFX.stopDrone(); SFX.stopEngine();
     bankScrap();
     showGameOverScreen('SINAL PERDIDO', `o satélite resistiu até a onda ${wave} do setor ${currentLevelIndex+1}`, `PONTUAÇÃO ${score}`);
@@ -8839,13 +8931,14 @@
 
   function endGameCore(){
     running = false;
-    gameOverFlag = true;
+    gameOverFlag = true; fadeOutLevelMusic(500);
     SFX.stopDrone(); SFX.stopEngine();
     bankScrap();
     showGameOverScreen('O NÓ FOI DESTRUÍDO', `o último lar não resistiu ao setor ${currentLevelIndex+1}`, `PONTUAÇÃO ${score}`);
   }
 
   function openLevelSelect(){
+    stopLevelMusic(); // voltar ao mapa: a trilha da fase para
     document.getElementById('center-msg').classList.add('hidden');
     document.getElementById('level-complete').classList.add('hidden');
     document.getElementById('upgrades-screen').classList.add('hidden');
@@ -8946,9 +9039,34 @@
   function normalizeEquationAnswer(raw){
     return raw.trim().replace(',', '.');
   }
+  // SHA-256 em JavaScript puro: o navegador só libera crypto.subtle em páginas seguras (HTTPS ou localhost), então testando no
+  // celular por http://192.168.x.x ele não existia e a resposta da anomalia não era verificada. Com HTTPS usa a versão nativa.
+  function sha256Fallback(text){
+    const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+    const bytes = Array.from(new TextEncoder().encode(text)), bitLen = bytes.length*8;
+    bytes.push(0x80); while(bytes.length % 64 !== 56) bytes.push(0);
+    for(let i = 7; i >= 0; i--) bytes.push(i >= 4 ? 0 : (bitLen >>> (i*8)) & 0xff);
+    let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+    for(let off = 0; off < bytes.length; off += 64){
+      const w = new Array(64);
+      for(let i = 0; i < 16; i++) w[i] = (bytes[off+i*4] << 24) | (bytes[off+i*4+1] << 16) | (bytes[off+i*4+2] << 8) | bytes[off+i*4+3];
+      for(let i = 16; i < 64; i++){ const s0 = rotr(w[i-15],7) ^ rotr(w[i-15],18) ^ (w[i-15] >>> 3), s1 = rotr(w[i-2],17) ^ rotr(w[i-2],19) ^ (w[i-2] >>> 10); w[i] = (w[i-16] + s0 + w[i-7] + s1) | 0; }
+      let [a,b,c,d,e,f,gg,hh] = H;
+      for(let i = 0; i < 64; i++){
+        const S1 = rotr(e,6) ^ rotr(e,11) ^ rotr(e,25), ch = (e & f) ^ (~e & gg), t1 = (hh + S1 + ch + K[i] + w[i]) | 0;
+        const S0 = rotr(a,2) ^ rotr(a,13) ^ rotr(a,22), mj = (a & b) ^ (a & c) ^ (b & c), t2 = (S0 + mj) | 0;
+        hh = gg; gg = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      H = [H[0]+a|0, H[1]+b|0, H[2]+c|0, H[3]+d|0, H[4]+e|0, H[5]+f|0, H[6]+gg|0, H[7]+hh|0];
+    }
+    return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+  }
   async function sha256Hex(text){
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
+    if(window.crypto && window.crypto.subtle){
+      try{ const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)); return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join(''); }catch(e){}
+    }
+    return sha256Fallback(text);
   }
 
   function openEquation(){
@@ -9048,8 +9166,9 @@
   document.getElementById('equation-replay-btn').addEventListener('click', () => playStoryIntro(EQUATION_EPILOGUE, () => {}));
   document.getElementById('equation-answer-btn').addEventListener('click', submitEquationAnswer);
   document.getElementById('equation-answer-input').addEventListener('keydown', e => {
-    if(e.key === 'Enter') submitEquationAnswer();
+    if(e.key === 'Enter' || e.keyCode === 13) { e.preventDefault(); submitEquationAnswer(); }
   });
+  document.getElementById('equation-answer-input').addEventListener('change', () => submitEquationAnswer()); // teclado do celular: o botão "ok" dispara change
 
   // ---------- Configurações ----------
   // Acessível pelo menu principal E pela pausa (ESC no meio do jogo).
@@ -9083,6 +9202,12 @@
     document.getElementById('settings-textspeed-value').textContent = TEXT_SPEED_LABELS[settings.textSpeed];
     document.getElementById('settings-contrast-toggle').checked = settings.highContrast;
     document.getElementById('settings-touch-toggle').checked = !!settings.touchControls;
+    document.getElementById('settings-fullscreen-toggle').checked = !!settings.autoFullscreen;
+    document.getElementById('settings-sens').value = settings.sensitivity;
+    document.getElementById('settings-assist-toggle').checked = !!settings.touchAssist;
+    document.getElementById('settings-difficulty').value = ['easy','normal','hard'].indexOf(settings.difficulty);
+    document.getElementById('settings-difficulty-value').textContent = DIFF_LABELS[['easy','normal','hard'].indexOf(settings.difficulty)];
+    document.getElementById('settings-sens-value').textContent = settings.sensitivity + '%';
     document.getElementById('settings-exit-match-block').classList.toggle('hidden', !settingsOpenedFromPause);
     document.getElementById('settings-screen').classList.remove('hidden');
   }
@@ -9117,7 +9242,6 @@
   document.getElementById('settings-mute-toggle').addEventListener('click', ()=>{
     const nowMuted = SFX.toggleMute();
     document.getElementById('settings-mute-toggle').textContent = nowMuted ? 'ATIVAR SOM' : 'SILENCIAR TUDO';
-    document.getElementById('mute-btn').textContent = nowMuted ? '🔇' : '🔊';
     applyMenuMusicVolume();
     applyLevelMusicVolume();
   });
@@ -9175,6 +9299,11 @@
     document.getElementById('settings-textspeed-value').textContent = TEXT_SPEED_LABELS[settings.textSpeed];
   });
   document.getElementById('settings-touch-toggle').addEventListener('change', (e)=>{ settings.touchControls = e.target.checked; saveSettings(); });
+  const DIFF_LABELS = ['Fácil', 'Normal', 'Difícil'];
+  document.getElementById('settings-assist-toggle').addEventListener('change', (e)=>{ settings.touchAssist = e.target.checked; saveSettings(); recalcDiff(); });
+  document.getElementById('settings-difficulty').addEventListener('input', (e)=>{ const i = parseInt(e.target.value, 10); settings.difficulty = ['easy','normal','hard'][i]; saveSettings(); recalcDiff(); document.getElementById('settings-difficulty-value').textContent = DIFF_LABELS[i]; });
+  document.getElementById('settings-sens').addEventListener('input', (e)=>{ settings.sensitivity = parseInt(e.target.value, 10); saveSettings(); document.getElementById('settings-sens-value').textContent = settings.sensitivity + '%'; });
+  document.getElementById('settings-fullscreen-toggle').addEventListener('change', (e)=>{ settings.autoFullscreen = e.target.checked; saveSettings(); if(e.target.checked) enterFullscreen(); else if(document.fullscreenElement && document.exitFullscreen) document.exitFullscreen(); });
   document.getElementById('settings-contrast-toggle').addEventListener('change', (e)=>{
     settings.highContrast = e.target.checked; applyAccessibility(); saveSettings();
   });
@@ -9282,18 +9411,30 @@
   function applyLevelMusicVolume(){
     levelMusicEl.volume = Math.max(0, Math.min(1, (settings.muted ? 0 : settings.masterVolume/100) * (settings.musicVolume/100)));
   }
-  function playLevelMusic(url){
+  // Trilha das fases: começa do zero ao iniciar/recomeçar; PARA ao morrer, ao completar, ao voltar para o mapa ou para o menu;
+  // pausa junto com o jogo. Nos planetas com checkpoint, ao recomeçar volta ao ponto da trilha em que o checkpoint foi pego.
+  let musicFadeT = null;
+  function musicNow(){ return (levelMusicEl && levelMusicEl.getAttribute('src') && !levelMusicEl.paused) ? levelMusicEl.currentTime : 0; }
+  function fadeOutLevelMusic(ms){ // abaixa e para (usado ao morrer e ao completar a fase)
+    if(!levelMusicEl.getAttribute('src') || levelMusicEl.paused) return;
+    clearInterval(musicFadeT); const v0 = levelMusicEl.volume, t0 = performance.now();
+    musicFadeT = setInterval(() => { const k = 1 - (performance.now() - t0)/(ms || 600); if(k <= 0){ clearInterval(musicFadeT); stopLevelMusic(); applyLevelMusicVolume(); } else levelMusicEl.volume = v0*k; }, 40);
+  }
+  function playLevelMusic(url, startAt){
+    clearInterval(musicFadeT);
     if(levelMusicEl.getAttribute('src') !== url){
       levelMusicEl.src = url;
     }
     levelMusicEl.loop = true;
     levelMusicEl.onerror = () => console.warn(`[música] não consegui carregar "${url}". Confira o caminho (relativo ao index.html) e o nome/extensão do arquivo.`);
     applyLevelMusicVolume();
-    levelMusicEl.currentTime = 0;
+    const seekTo = () => { try{ levelMusicEl.currentTime = startAt || 0; }catch(e){} };
+    if(levelMusicEl.readyState >= 1) seekTo(); else levelMusicEl.addEventListener('loadedmetadata', seekTo, { once: true });
     const pr = levelMusicEl.play();
     if(pr && pr.catch) pr.catch(err => console.warn(`[música] "${url}" não tocou (${err && err.name}). NotAllowedError = o navegador bloqueou até o 1º clique/tecla; NotSupportedError = formato ou caminho inválido.`));
   }
   function stopLevelMusic(){
+    clearInterval(musicFadeT);
     levelMusicEl.pause();
     levelMusicEl.removeAttribute('src');
   }
@@ -9477,12 +9618,6 @@
     openLevelSelect();
   });
 
-  document.getElementById('mute-btn').addEventListener('click', ()=>{
-    SFX.unlock();
-    const nowMuted = SFX.toggleMute();
-    document.getElementById('mute-btn').textContent = nowMuted ? '🔇' : '🔊';
-  });
-  document.getElementById('mute-btn').textContent = SFX.isMuted() ? '🔇' : '🔊';
 
   // ---------- Menu Principal ----------
   document.getElementById('menu-continuar').addEventListener('click', ()=>{

@@ -746,11 +746,11 @@
     position:relative; z-index:1; margin-top:16px; padding-top:12px; border-top:1px solid #163541;
   }
 
-  @media(max-width:1150px){
+  @media (max-width:1150px) and (orientation: portrait), (max-width:1150px) and (pointer: fine){
     .arsenal-layout{ grid-template-columns:250px 1fr; }
     .arsenal-rightcol{ grid-column:1/-1; display:grid; grid-template-columns:1fr 1fr 1fr; }
   }
-  @media(max-width:820px){
+  @media (max-width:820px) and (orientation: portrait), (max-width:820px) and (pointer: fine){
     .arsenal-layout{ grid-template-columns:1fr; }
     .arsenal-rightcol{ grid-template-columns:1fr; }
     .arsenal-descbox{ grid-template-columns:1fr; }
@@ -854,11 +854,11 @@
   .cfg-arm.a4{ transform:rotate(270deg); }
   .cfg-info{ padding:14px 16px; }
 
-  @media(max-width:1100px){
+  @media (max-width:1100px) and (orientation: portrait), (max-width:1100px) and (pointer: fine){
     .cfg-layout{ grid-template-columns:230px 1fr; }
     .cfg-right{ grid-column:1/-1; display:grid; grid-template-columns:1fr 1fr; }
   }
-  @media(max-width:760px){
+  @media (max-width:760px) and (orientation: portrait), (max-width:760px) and (pointer: fine){
     .cfg-layout{ grid-template-columns:1fr; }
     .cfg-right{ grid-template-columns:1fr; }
     .cfg-row{ flex-wrap:wrap; }
@@ -1245,7 +1245,7 @@
     margin-top: 2vh;
   }
 
-  @media (max-width: 800px){
+  @media (max-width: 800px) and (orientation: portrait), (max-width: 800px) and (pointer: fine){
     .diagram-main-area{ flex-direction:column; }
     .hub-layout{ flex-direction:column; }
     .hub-sidebar{ max-width:none; }
@@ -1353,10 +1353,37 @@ canvas{ touch-action:none; }
 .tc-label{ position:absolute; left:0; right:0; bottom:-20px; text-align:center; font:700 11px 'JetBrains Mono', monospace; letter-spacing:3px; color:rgba(255,255,255,0.7); }
 .tc-btn{ position:absolute; pointer-events:auto; touch-action:none; width:80px; height:80px; border-radius:50%; background:rgba(255,210,122,0.16); border:2px solid rgba(255,210,122,0.8); color:#ffe28c; font:700 12px 'JetBrains Mono', monospace; letter-spacing:1px; }
 .tc-btn.hidden{ display:none; }
-#tc-time{ right:calc(196px + env(safe-area-inset-right, 0px)); bottom:calc(62px + env(safe-area-inset-bottom, 0px)); }
-.tc-small{ width:44px; height:44px; top:calc(190px + env(safe-area-inset-top, 0px)); right:calc(16px + env(safe-area-inset-right, 0px)); background:rgba(0,0,0,0.35); border-color:rgba(255,255,255,0.5); color:#fff; font-size:14px; }
+#tc-action{ right:calc(196px + env(safe-area-inset-right, 0px)); bottom:calc(62px + env(safe-area-inset-bottom, 0px)); }
+.tc-small{ width:44px; height:44px; top:calc(142px + env(safe-area-inset-top, 0px)); right:calc(16px + env(safe-area-inset-right, 0px)); background:rgba(0,0,0,0.35); border-color:rgba(255,255,255,0.5); color:#fff; font-size:14px; }
 #rotate-hint{ display:none; }
 @media (orientation: portrait) and (pointer: coarse){
   #rotate-hint{ display:flex; position:fixed; inset:0; z-index:300; background:#05060d; color:#d7e2ff; align-items:center; justify-content:center; text-align:center; font:16px 'JetBrains Mono', monospace; letter-spacing:3px; line-height:2; }
   #rotate-hint small{ font-size:11px; letter-spacing:2px; color:#8a95aa; }
 }
+
+/* ===== Ajustes para celular (a partir das capturas de tela) ===== */
+#hp-hud .label{ text-align:left; }
+#wave-banner{ width:max-content; max-width:92vw; white-space:nowrap; } /* o texto "setor · onda 1/N" não é mais cortado */
+button, .tc-btn{ -webkit-tap-highlight-color:transparent; }
+/* com os controles de toque na tela, as armas equipadas sobem para não ficar embaixo do joystick */
+body.touch-on #weapon-loadout-hud{ bottom:190px; }
+/* celular na horizontal (altura baixa): as telas de menu rolam, os painéis não cortam o botão de iniciar e tudo encolhe um pouco */
+@media (pointer: coarse) and (max-height: 560px), (max-height: 480px){
+  #main-menu, #level-select, #upgrades-screen, #diary-screen, #settings-screen, #tutorial-screen, #equation-screen{ overflow-y:auto !important; -webkit-overflow-scrolling:touch; }
+  #sector-detail-panel{ overflow:visible; }
+  #level-select h1, #upgrades-screen h1, #diary-screen h1, #settings-screen h1{ font-size:clamp(26px, 8vh, 48px); }
+  .tc-stick{ width:128px; height:128px; bottom:calc(14px + env(safe-area-inset-bottom, 0px)); }
+  .tc-knob{ width:54px; height:54px; margin:-27px 0 0 -27px; }
+  #tc-action{ right:calc(166px + env(safe-area-inset-right, 0px)); bottom:calc(40px + env(safe-area-inset-bottom, 0px)); width:70px; height:70px; }
+  body.touch-on #weapon-loadout-hud{ bottom:160px; }
+}
+
+/* ===== Escala dos menus pela altura da janela (celular na horizontal) =====
+   --ui-fit (0.5 a 1) é calculada no JS: janela de 600 px de altura ou mais = tamanho normal; mais baixa = menus menores,
+   para caber inteiros (com o botão de voltar e todos os painéis) sem depender de rolagem. */
+#main-menu, #level-select, #upgrades-screen, #diary-screen, #settings-screen, #tutorial-screen, #equation-screen{ zoom: var(--ui-fit, 1); }
+html, body{ height:100%; }
+
+/* botão de tela cheia (celular): aparece só enquanto o jogo não está em tela cheia */
+#fs-btn{ position:fixed; top:calc(6px + env(safe-area-inset-top, 0px)); left:50%; transform:translateX(-50%); z-index:250; padding:6px 14px; font:700 11px 'JetBrains Mono', monospace; letter-spacing:2px; color:#d7e2ff; background:rgba(5,6,13,0.75); border:1px solid rgba(111,255,211,0.6); border-radius:4px; }
+#fs-btn.hidden{ display:none; }

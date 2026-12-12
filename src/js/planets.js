@@ -346,7 +346,7 @@ window.PLANETS = {
     shot: { speed: 1100, interval: 0.14, r: 6 }, // tiro mais rápido e mais largo neste planeta (px/s, s entre tiros, raio): é com ele que se destrói o eco
     // fundo geométrico por código (theme 'info' = drawInfoStyle): terminal verde/ciano que muda a cada zona
     parallax: { art: false, layers: [
-      { key: 'sky',      path: 'src/assets/planet/materia/01_sky,png',    speed: 0.05, fallback: { type: 'gradient', top: '#050a0c', bottom: '#0b1d1f' } },
+      { key: 'sky',      path: 'src/assets/planet/informacao/01_sky',    speed: 0.05, fallback: { type: 'gradient', top: '#050a0c', bottom: '#0b1d1f' } },
       { key: 'geoFar',   path: 'src/assets/planet/informacao/02_far',    speed: 0.25, fallback: { type: 'geo', theme: 'info', layer: 'far', scroll: 0.12, cell: 420 } },
       { key: 'geoMid',   path: 'src/assets/planet/informacao/03_mid',    speed: 0.45, fallback: { type: 'geo', theme: 'info', layer: 'mid', scroll: 0.3,  cell: 300 } },
       { key: 'groundFg', path: 'src/assets/planet/informacao/06_ground', speed: 0.95, fallback: { type: 'ground', color: '#07100f' } },
@@ -365,7 +365,7 @@ window.PLANETS = {
       ring: { speed: 1050, w: 40, gap: 1.0, enrage: 1.3, dmg: 'mid' },
       arms: { len: 1150, w: 28, dmg: 'heavy' },
       boss: { sway: 0.9, amp: 350 },
-      shock: { r: 260, cd: 5, dur: 0.4 },        // onda de choque (ESPAÇO): raio (px virtuais), recarga (s) e duração da animação (s); destrói ecos dentro do raio
+      shock: { r: 260, cd: 2 , dur: 0.4 },        // onda de choque (ESPAÇO): raio (px virtuais), recarga (s) e duração da animação (s); destrói ecos dentro do raio
       round: 16,                                 // cantos arredondados nos obstáculos (0 = quinas, como na Matéria)
       ghost: { dmg: 1, r: 16, hp: 3, respawn: 8, from: 1400, approach: 450 }, // eco: dano (1 de vida), raio de contato, acertos para destruir, s para voltar, distância de onde chega pela direita e velocidade (px/s) com que se aproxima
       first: 2400, shardChance: 0.2,
@@ -617,10 +617,10 @@ window.PLANETS = {
     sprites: planetSprites('no'),
     gameover: { title: 'O SINAL SE PERDEU', boss: '', run: 'o sinal se perdeu em {zone}.' },
     parallax: planetParallax('no', { skyTop:'#02070a', skyBottom:'#06161c', far:'#0b2a30', mid:'#103a40', ground:'#03090b' }),
-    intro: [],
+    intro: [ { text: 'um corredor até o Nó. siga o sinal.' } ],
     noBoss: true, bossAt: 999999,
     mechanic: { type: 'finale',
-      runTime: { silence: 38, pulse: 30 },   // segundos dde corredor até o encontro
+      runTime: { silence: 38, pulse: 30 },   // segundos de corredor até o encontro
       cineDur: { silence: 24, pulse: 22 },   // duração da cena de cinema
       pulseSpeed: 3.0, pulseSpawn: 1.5,      // Último Pulso: cenário em alta velocidade e mais inimigos
       encounter: {

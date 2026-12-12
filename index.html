@@ -20,16 +20,14 @@
        ao entrar/sair do modo planeta — nenhum id ou lógica interna muda. -->
   <div id="space-hud">
   <div id="hud">
-    <div>
-      <div class="label">PONTOS</div>
-      <div class="value" id="score">0</div>
-      <div class="label" style="margin-top:6px;">SUCATA</div>
-      <div class="value" id="scrap" style="font-size:14px;">0</div>
-    </div>
     <div id="hp-hud">
-      <div class="label" style="text-align:right">INTEGRIDADE</div>
+      <div class="label">INTEGRIDADE</div>
       <div id="hearts"></div>
       <div id="companion-hud" class="hidden" title="companheira ativa">⟡ COMPANHEIRA</div>
+    </div>
+    <div class="hud-stats">
+      <div><div class="label">PONTOS</div><div class="value" id="score">0</div></div>
+      <div><div class="label">SUCATA</div><div class="value" id="scrap">0</div></div>
     </div>
   </div>
 
@@ -38,7 +36,6 @@
   <div id="weapon-loadout-hud"></div>
 
   <canvas id="minimap"></canvas>
-  <button id="mute-btn" title="Ligar/desligar som">🔊</button>
 
   <div id="wave-banner"><span id="level-name-label">SETOR 1</span> · <span id="wave-label">onda</span> <span id="wave-num">1</span>/<span id="wave-total">3</span></div>
 
@@ -267,7 +264,13 @@
             <div class="cfg-row cfg-toggle-row"><span>Disparo manual (segurar o clique)</span><label class="cfg-switch"><input type="checkbox" id="settings-manualfire-toggle"><span></span></label></div>
             <div class="cfg-row cfg-toggle-row"><span>Vibração (celular)</span><label class="cfg-switch"><input type="checkbox" id="settings-vibration-toggle" checked><span></span></label></div>
           </div>
-          <div class="cfg-body-text" style="margin-top:14px;">controles de toque (tamanho/opacidade dos botões) chegam quando o jogo tiver interface touch própria.</div>
+          <div class="cfg-group">
+            <div class="cfg-gt">│ TOQUE (CELULAR)</div>
+            <div class="cfg-row cfg-toggle-row"><span>Controles de toque (joystick e botões na tela)</span><label class="cfg-switch"><input type="checkbox" id="settings-touch-toggle"><span></span></label></div>
+            <div class="cfg-row"><span>Sensibilidade (joystick e giro da nave)</span><div class="cfg-slider"><input type="range" id="settings-sens" min="50" max="200" step="10" value="100"></div><span class="cfg-val mono" id="settings-sens-value">100%</span></div>
+            <div class="cfg-row cfg-toggle-row"><span>Tela cheia no celular (esconde a barra do navegador)</span><label class="cfg-switch"><input type="checkbox" id="settings-fullscreen-toggle"><span></span></label></div>
+            <div class="cfg-row cfg-toggle-row"><span>Assistência de toque (tiros e inimigos mais lentos, mais proteção após dano)</span><label class="cfg-switch"><input type="checkbox" id="settings-assist-toggle"><span></span></label></div>
+          </div>
         </div>
 
         <div class="cfg-panel-body hidden" data-cat-panel="jogo">
@@ -290,8 +293,8 @@
             <div class="cfg-row"><span>Tamanho do texto</span><div class="cfg-slider"><input type="range" id="settings-textsize" min="100" max="150" step="10" value="100"></div><span class="cfg-val mono" id="settings-textsize-value">100%</span></div>
             <div class="cfg-row"><span>Velocidade do texto</span><div class="cfg-slider"><input type="range" id="settings-textspeed" min="0" max="3" step="1" value="1"></div><span class="cfg-val mono" id="settings-textspeed-value">Normal</span></div>
           </div>
-          <div class="cfg-group"><div class="cfg-gt">│ CONTROLES</div>
-            <div class="cfg-row cfg-toggle-row"><span>Controles de toque (joystick e botões na tela)</span><label class="cfg-switch"><input type="checkbox" id="settings-touch-toggle"><span></span></label></div>
+          <div class="cfg-group"><div class="cfg-gt">│ DIFICULDADE</div>
+            <div class="cfg-row"><span>Dificuldade</span><div class="cfg-slider"><input type="range" id="settings-difficulty" min="0" max="2" step="1" value="1"></div><span class="cfg-val mono" id="settings-difficulty-value">Normal</span></div>
           </div>
           <div class="cfg-group"><div class="cfg-gt">│ VISÃO</div>
             <div class="cfg-row cfg-toggle-row"><span>Alto contraste (HUD e tiros inimigos com contorno)</span><label class="cfg-switch"><input type="checkbox" id="settings-contrast-toggle"><span></span></label></div>
@@ -502,7 +505,7 @@
     <div class="eq-answer-hint" id="equation-answer-hint"></div>
     <div class="eq-answer-form" id="equation-answer-form">
       <input type="text" id="equation-answer-input" class="eq-answer-input"
-        inputmode="decimal" placeholder="Ξ = ?" disabled autocomplete="off">
+        inputmode="decimal" enterkeyhint="done" placeholder="Ξ = ?" disabled autocomplete="off">
       <button class="detail-btn" id="equation-answer-btn" disabled>VERIFICAR</button>
     </div>
     <div class="eq-answer-feedback" id="equation-answer-feedback"></div>
@@ -599,10 +602,11 @@
   </div>
 </div>
 <!-- Controles de toque (celular): joystick à esquerda, direita = atirar/mirar (planetas e tiro manual), TEMPO (planeta Tempo) e pausa -->
+<button id="fs-btn" class="hidden" type="button">⛶ TELA CHEIA</button>
 <div id="touch-controls" class="hidden">
   <div id="tc-move" class="tc-stick"><div class="tc-knob"></div></div>
   <div id="tc-aim" class="tc-stick tc-right hidden"><div class="tc-knob"></div><span class="tc-label">ATIRAR</span></div>
-  <button id="tc-time" class="tc-btn hidden" type="button">TEMPO</button>
+  <button id="tc-action" class="tc-btn hidden" type="button">AÇÃO</button>
   <button id="tc-pause" class="tc-btn tc-small" type="button">II</button>
 </div>
 <div id="rotate-hint"><div>gire o aparelho<br><small>o jogo é jogado na horizontal</small></div></div>
