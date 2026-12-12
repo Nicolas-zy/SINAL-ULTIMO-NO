@@ -2,71 +2,611 @@
 <html lang="pt-br">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>SINAL // ÚLTIMO NÓ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Space+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="src/css/style.css">
 </head>
 <body>
 <div id="wrap">
   <canvas id="game"></canvas>
+  <canvas id="secondary-bg" class="hidden"></canvas>
+  <audio id="menu-music" loop preload="auto" src="src/assets/audio/Falling_Apart.mp"></audio>
+  <audio id="level-music" loop preload="auto"></audio>
 
+  <!-- ===================== HUD (durante a partida) ===================== -->
+  <!-- Wrapper só pra poder esconder/mostrar todo o HUD espacial de uma vez
+       ao entrar/sair do modo planeta — nenhum id ou lógica interna muda. -->
+  <div id="space-hud">
   <div id="hud">
     <div>
       <div class="label">PONTOS</div>
       <div class="value" id="score">0</div>
+      <div class="label" style="margin-top:6px;">SUCATA</div>
+      <div class="value" id="scrap" style="font-size:14px;">0</div>
     </div>
-    <div>
+    <div id="hp-hud">
       <div class="label" style="text-align:right">INTEGRIDADE</div>
       <div id="hearts"></div>
+      <div id="companion-hud" class="hidden" title="companheira ativa">⟡ COMPANHEIRA</div>
     </div>
   </div>
 
+  <!-- Armas equipadas nessa run — um ícone por arma, preenchido no início
+       da fase (ver renderWeaponLoadoutHud em startLevel). -->
+  <div id="weapon-loadout-hud"></div>
+
   <canvas id="minimap"></canvas>
+  <button id="mute-btn" title="Ligar/desligar som">🔊</button>
 
-  <div id="wave-banner"><span id="level-name-label">SETOR 1</span> · onda <span id="wave-num">1</span>/<span id="wave-total">3</span></div>
+  <div id="wave-banner"><span id="level-name-label">SETOR 1</span> · <span id="wave-label">onda</span> <span id="wave-num">1</span>/<span id="wave-total">3</span></div>
 
-  <div id="key-hints">
-    <div class="key-hint">
-      <div class="keys">
-        <div class="k">W</div><div class="k">A</div><div class="k">S</div><div class="k">D</div>
-      </div>
-      <div class="desc">MOVER</div>
-    </div>
-    <div class="key-hint">
-      <div class="keys"><div class="k wide">MOUSE</div></div>
-      <div class="desc">MIRA</div>
-    </div>
-    <div class="key-hint">
-      <div class="keys"><div class="k wide">ESC</div></div>
-      <div class="desc">PAUSAR</div>
-    </div>
+  <!-- Coordenadas relativas ao ponto de retorno — só aparece nas fases de
+       exploração livre, pra o jogador não se perder num mapa gigante. -->
+  <div id="coord-hud" class="hidden">X: <span id="coord-x">+0</span> &nbsp; Y: <span id="coord-y">+0</span></div>
+
+  <!-- Timer das fases de defesa por tempo (em vez de ondas fixas) -->
+  <div id="timer-hud" class="hidden">DEFENDA POR <span id="timer-value">2:00</span></div>
+  <div id="hunt-timer-hud" class="hidden">ALVO FOGE POR MAIS <span id="hunt-timer-value">1:30</span></div>
+  <div id="escape-timer-hud" class="hidden">A ZONA COLAPSA EM <span id="escape-timer-value">0:45</span></div>
+
+  <div id="core-bar-wrap">
+    <div class="label">INTEGRIDADE DO NÓ</div>
+    <div id="core-bar-track"><div id="core-bar-fill"></div></div>
   </div>
 
   <div id="crosshair"></div>
+  <div id="fps-counter" class="mono hidden">0 FPS</div>
 
-  <div id="center-msg">
+  <div id="hint-banner" class="hidden">
+    <span id="hint-text"></span>
+    <button id="hint-dismiss">✕</button>
+  </div>
+  </div> <!-- fim de #space-hud -->
+
+  <!-- ===================== QTE de fim de fase ===================== -->
+  <!-- Aparece quando a última onda da fase é limpa, antes da cutscene.
+       Os prompts em #qte-prompts são criados dinamicamente pelo JS.
+       Usa pointerdown (funciona com mouse e touch), então já nasce
+       pronto pra virar mobile sem precisar reescrever o input. -->
+  <div id="qte-overlay" class="hidden">
+    <div id="qte-label">PREPARE-SE</div>
+    <div id="qte-timer-track"><div id="qte-timer-fill"></div></div>
+    <div id="qte-prompts"></div>
+  </div>
+
+  <!-- ===================== Introdução narrativa ===================== -->
+  <!-- Telas de texto digitado (com som) que podem rodar antes de qualquer
+       fase que definir level.intro — não só o Setor 1. Cada "página" tem
+       texto e, opcionalmente, uma imagem explicativa. -->
+  <div id="story-intro" class="hidden">
+    <div id="story-intro-image" class="hidden"><img id="story-intro-img" src="" alt=""></div>
+    <p id="story-intro-text"></p>
+    <div id="story-intro-hint">toque ou pressione qualquer tecla para continuar</div>
+  </div>
+
+  <!-- ===================== Transição de ato ===================== -->
+  <!-- Tela curta que marca a virada entre partes da campanha (ex: fim da
+       parte 1 / início da parte 2). Disparada por level.actTitle antes do
+       requestStartLevel mostrar a intro narrativa normal da fase. -->
+  <div id="act-title-screen" class="hidden">
+    <div id="act-title-roman"></div>
+    <div id="act-title-sub"></div>
+  </div>
+
+  <!-- ===================== Pausa / Fim de jogo ===================== -->
+  <!-- Começa escondida: quem abre o jogo primeiro vê o Menu Principal.
+       Essa tela só reaparece durante uma partida (pausa) ou ao perder. -->
+  <div id="center-msg" class="hidden">
     <h1>SINAL // ÚLTIMO NÓ</h1>
     <p>você é a última nave-drone protegendo o satélite "Nó"</p>
     <p>WASD para mover · mouse para mirar · sobreviva à invasão</p>
     <button id="start-btn">SELECIONAR SETOR</button>
+    <button id="pause-config-btn" class="secondary-btn hidden">CONFIGURAÇÕES</button>
+    <button id="pause-exit-btn" class="secondary-btn hidden">SAIR PARA O MAPA</button>
   </div>
 
-  <div id="level-select" class="hidden">
-    <h1>SETORES</h1>
-    <p id="level-select-sub">escolha um setor desbloqueado</p>
-    <div id="level-list"></div>
-    <button id="reset-progress-btn" class="secondary-btn">apagar progresso</button>
+  <!-- ===================== Menu Principal ===================== -->
+  <!-- ===================== Carregamento ===================== -->
+  <div id="loading-screen">
+    <div id="loading-bg-carousel">
+      <img class="loading-slide" src="src/assets/loading/03.jpeg" data-slide="0">
+      <img class="loading-slide" src="src/assets/loading/02.jpeg" data-slide="1">
+      <img class="loading-slide" src="src/assets/loading/03.jpeg" data-slide="2">
+      <img class="loading-slide" src="src/assets/loading/04.jpeg" data-slide="3">
+    </div>
+    <div id="loading-overlay">
+      <div id="loading-title">SINAL<span class="slash"> //</span> ÚLTIMO NÓ</div>
+      <div id="loading-tip-wrap">
+        <div class="loading-tip-label mono">TRANSMISSÃO RECUPERADA</div>
+        <div id="loading-tip-text"></div>
+      </div>
+      <div id="loading-bar-track"><div id="loading-bar-fill"></div></div>
+      <div id="loading-status" class="mono">CARREGANDO...</div>
+    </div>
+    <audio id="loading-music" loop preload="auto" src="assets/audio/loading-theme.mp3"></audio>
   </div>
 
+  <div id="main-menu" class="hidden">
+    <canvas id="menu-bg"></canvas>
+
+    <div id="menu-content">
+      <div id="menu-top-row">
+        <div class="eyebrow mono">TRANSMISSÃO ATIVA</div>
+        <h1 id="menu-title">
+          SINAL<span class="slash"> //</span>
+          <span class="sub">ÚLTIMO NÓ</span>
+        </h1>
+        <div id="menu-status-readout" class="mono">
+          <div><span class="live-dot"></span>SISTEMA ONLINE</div>
+          <div>SETOR MAIS AVANÇADO: <span id="menu-status-sector">01</span></div>
+          <div>SUCATA ACUMULADA: <span id="menu-status-scrap">0</span></div>
+        </div>
+      </div>
+
+      <div id="menu-row">
+        <nav id="menu-list">
+          <button class="menu-item primary" id="menu-continuar"><span class="chevron">&gt;</span>CONTINUAR<span class="underline"></span></button>
+          <button class="menu-item" id="menu-selecionar-setor"><span class="chevron">&gt;</span>SELECIONAR SETOR<span class="underline"></span></button>
+          <button class="menu-item" id="menu-melhorias"><span class="chevron">&gt;</span>MELHORIAS DA NAVE<span class="underline"></span></button>
+          <button class="menu-item" id="menu-diario"><span class="chevron">&gt;</span>DIÁRIO<span class="underline"></span></button>
+          <button class="menu-item" id="menu-config"><span class="chevron">&gt;</span>CONFIGURAÇÕES<span class="underline"></span></button>
+          <button class="menu-item" id="menu-creditos"><span class="chevron">&gt;</span>CRÉDITOS<span class="underline"></span></button>
+        </nav>
+      </div>
+
+      <div id="menu-footer">
+        <div id="menu-footer-stats" class="mono">
+          <div>SETORES LIMPOS<span class="stat-value" id="menu-stat-cleared">0 / 5</span></div>
+          <div>SUCATA<span class="stat-value" id="menu-stat-scrap">0</span></div>
+          <div>MELHORIAS ATIVAS<span class="stat-value" id="menu-stat-upgrades">0</span></div>
+        </div>
+        <div id="menu-footer-right">
+          <div id="menu-footer-version" class="mono">BUILD 1.2 — ALPHA</div>
+          <button id="menu-planet-test" class="mono" title="protótipo em desenvolvimento, não faz parte da campanha">🪐 TESTE: DESCIDA (protótipo)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Coluna de HUD à direita: só decoração/leitura, nenhuma delas -->
+    <!-- é interativa. Números reais (relógio) misturados com flavor. -->
+    <aside id="menu-hud-col">
+      <svg id="menu-core-signature" viewBox="-60 -60 120 120">
+        <polygon points="0,-52 45,-26 45,26 0,52 -45,26 -45,-26" fill="none" stroke="#4fd1c5" stroke-width="1.2" opacity="0.9"/>
+        <polygon points="0,-30 26,-15 26,15 0,30 -26,15 -26,-15" fill="none" stroke="#4fd1c5" stroke-width="0.8" opacity="0.5"/>
+        <circle r="9" fill="#4fd1c5" opacity="0.5"/>
+      </svg>
+
+      <div class="hud-readout-panel hud-frame">
+        <div class="hud-readout-title">DIAGNÓSTICO DO NÓ</div>
+        <div class="hud-readout-row"><span>CASCO</span><span class="hud-ok">NOMINAL</span></div>
+        <div class="hud-readout-row"><span>PROPULSÃO</span><span class="hud-ok">NOMINAL</span></div>
+        <div class="hud-readout-row"><span>ARMAMENTO</span><span class="hud-ok">ARMADO</span></div>
+        <div class="hud-readout-row"><span>SINAL</span><span id="menu-hud-signal">FRACO</span></div>
+      </div>
+
+      <div class="hud-readout-panel hud-frame">
+        <div class="hud-readout-title">RELÓGIO DE BORDO</div>
+        <div class="hud-clock mono" id="menu-hud-clock">00:00:00</div>
+        <div class="hud-readout-row"><span>COORD.</span><span id="menu-hud-coord">— · —</span></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ===================== Créditos ===================== -->
+  <!-- ===================== Armas ===================== -->
+  <!-- Armas, Cascos e Propulsores viraram abas dentro de #upgrades-screen -->
+
+
+  <!-- ===================== Diário (fragmentos de lore lidos) ===================== -->
+  <div id="diary-screen" class="hidden">
+    <div class="eyebrow mono">REGISTROS</div>
+    <h1 class="screen-title-big">DIÁRIO</h1>
+    <div id="diary-list"></div>
+    <button class="screen-back-btn" id="diary-back-btn">&lt; VOLTAR</button>
+  </div>
+
+  <!-- ===================== Configurações ===================== -->
+  <div id="settings-screen" class="hidden cfg-screen">
+    <div class="cfg-header">
+      <div>
+        <div class="cfg-logo">SINAL<span class="slash"> //</span> ÚLTIMO NÓ</div>
+        <div class="cfg-tag mono">CONFIGURAÇÕES</div>
+      </div>
+    </div>
+
+    <div class="cfg-layout">
+      <aside class="cfg-panel cfg-side" id="cfg-categories">
+        <div class="cfg-cat active" data-cat="audio"><div class="cfg-ico">◖))</div><div>ÁUDIO<div class="cfg-sub">VOLUME E MÚSICA</div></div></div>
+        <div class="cfg-cat" data-cat="video"><div class="cfg-ico">▣</div><div>VÍDEO<div class="cfg-sub">GRÁFICOS E TELA</div></div></div>
+        <div class="cfg-cat" data-cat="interface"><div class="cfg-ico">⌗</div><div>INTERFACE<div class="cfg-sub">HUD E TELA</div></div></div>
+        <div class="cfg-cat" data-cat="controles"><div class="cfg-ico">⌨</div><div>CONTROLES<div class="cfg-sub">DISPARO E VIBRAÇÃO</div></div></div>
+        <div class="cfg-cat" data-cat="jogo"><div class="cfg-ico">▤</div><div>JOGO<div class="cfg-sub">SALVAMENTO E PROGRESSO</div></div></div>
+        <div class="cfg-cat" data-cat="acessibilidade"><div class="cfg-ico">♿</div><div>ACESSIBILIDADE<div class="cfg-sub">TEXTO E CONTRASTE</div></div></div>
+        <div class="cfg-cat" data-cat="rede"><div class="cfg-ico">◯</div><div>REDE / ONLINE<div class="cfg-sub">EM BREVE</div></div></div>
+      </aside>
+
+      <main class="cfg-panel cfg-main">
+        <div class="cfg-panel-body" data-cat-panel="audio">
+          <div class="cfg-group">
+            <div class="cfg-gt">│ VOLUME</div>
+            <div class="cfg-row"><span>Volume geral</span><div class="cfg-slider"><input type="range" id="settings-master-volume" min="0" max="100" value="70"></div><span class="cfg-val mono" id="settings-master-volume-value">70%</span></div>
+            <div class="cfg-row"><span>Música</span><div class="cfg-slider"><input type="range" id="settings-music-volume" min="0" max="100" value="80"></div><span class="cfg-val mono" id="settings-music-volume-value">80%</span></div>
+            <div class="cfg-row"><span>Efeitos sonoros</span><div class="cfg-slider"><input type="range" id="settings-sfx-volume" min="0" max="100" value="100"></div><span class="cfg-val mono" id="settings-sfx-volume-value">100%</span></div>
+          </div>
+          <button id="settings-mute-toggle" class="secondary-btn" style="margin-top:14px;">SILENCIAR TUDO</button>
+        </div>
+
+        <div class="cfg-panel-body hidden" data-cat-panel="video">
+          <div class="cfg-group">
+            <div class="cfg-gt">│ QUALIDADE GRÁFICA</div>
+            <div class="cfg-body-text">controla a quantidade de partículas em explosões e impactos. no modo automático, o jogo ajusta sozinho conforme o desempenho do aparelho.</div>
+            <div class="settings-btn-row" id="settings-quality-group" style="padding:14px;">
+              <button class="secondary-btn quality-btn" data-quality="low">BAIXA</button>
+              <button class="secondary-btn quality-btn" data-quality="medium">MÉDIA</button>
+              <button class="secondary-btn quality-btn" data-quality="high">ALTA</button>
+              <button class="secondary-btn quality-btn" data-quality="auto">AUTOMÁTICA</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="cfg-panel-body hidden" data-cat-panel="interface">
+          <div class="cfg-group">
+            <div class="cfg-gt">│ HUD E TELA</div>
+            <div class="cfg-row cfg-toggle-row"><span>Mostrar FPS</span><label class="cfg-switch"><input type="checkbox" id="settings-fps-toggle"><span></span></label></div>
+            <div class="cfg-row cfg-toggle-row"><span>Tremor de tela</span><label class="cfg-switch"><input type="checkbox" id="settings-shake-toggle" checked><span></span></label></div>
+            <div class="cfg-row cfg-toggle-row"><span>Efeitos visuais (partículas)</span><label class="cfg-switch"><input type="checkbox" id="settings-effects-toggle" checked><span></span></label></div>
+            <div class="cfg-row cfg-toggle-row"><span>Grade do mapa</span><label class="cfg-switch"><input type="checkbox" id="settings-grid-toggle" checked><span></span></label></div>
+          </div>
+        </div>
+
+        <div class="cfg-panel-body hidden" data-cat-panel="controles">
+          <div class="cfg-group">
+            <div class="cfg-gt">│ DISPARO E VIBRAÇÃO</div>
+            <div class="cfg-row cfg-toggle-row"><span>Disparo manual (segurar o clique)</span><label class="cfg-switch"><input type="checkbox" id="settings-manualfire-toggle"><span></span></label></div>
+            <div class="cfg-row cfg-toggle-row"><span>Vibração (celular)</span><label class="cfg-switch"><input type="checkbox" id="settings-vibration-toggle" checked><span></span></label></div>
+          </div>
+          <div class="cfg-body-text" style="margin-top:14px;">controles de toque (tamanho/opacidade dos botões) chegam quando o jogo tiver interface touch própria.</div>
+        </div>
+
+        <div class="cfg-panel-body hidden" data-cat-panel="jogo">
+          <div class="cfg-group">
+            <div class="cfg-gt">│ SALVAMENTO</div>
+            <div class="cfg-row cfg-toggle-row"><span>Salvamento automático</span><label class="cfg-switch"><input type="checkbox" id="settings-autosave-toggle" checked><span></span></label></div>
+          </div>
+          <div class="settings-btn-row" style="margin-top:14px;">
+            <button class="secondary-btn" id="settings-save-now-btn">SALVAR AGORA</button>
+            <button class="secondary-btn" id="settings-restore-btn">RESTAURAR CONFIGURAÇÕES</button>
+          </div>
+          <button class="secondary-btn danger" id="reset-progress-btn" style="margin-top:14px;">APAGAR PROGRESSO</button>
+          <div class="hidden" id="settings-exit-match-block" style="margin-top:14px;">
+            <button class="secondary-btn danger" id="settings-exit-match-btn">SAIR PARA O MENU PRINCIPAL</button>
+          </div>
+        </div>
+
+        <div class="cfg-panel-body hidden" data-cat-panel="acessibilidade">
+          <div class="cfg-group"><div class="cfg-gt">│ TEXTO</div>
+            <div class="cfg-row"><span>Tamanho do texto</span><div class="cfg-slider"><input type="range" id="settings-textsize" min="100" max="150" step="10" value="100"></div><span class="cfg-val mono" id="settings-textsize-value">100%</span></div>
+            <div class="cfg-row"><span>Velocidade do texto</span><div class="cfg-slider"><input type="range" id="settings-textspeed" min="0" max="3" step="1" value="1"></div><span class="cfg-val mono" id="settings-textspeed-value">Normal</span></div>
+          </div>
+          <div class="cfg-group"><div class="cfg-gt">│ CONTROLES</div>
+            <div class="cfg-row cfg-toggle-row"><span>Controles de toque (joystick e botões na tela)</span><label class="cfg-switch"><input type="checkbox" id="settings-touch-toggle"><span></span></label></div>
+          </div>
+          <div class="cfg-group"><div class="cfg-gt">│ VISÃO</div>
+            <div class="cfg-row cfg-toggle-row"><span>Alto contraste (HUD e tiros inimigos com contorno)</span><label class="cfg-switch"><input type="checkbox" id="settings-contrast-toggle"><span></span></label></div>
+          </div>
+        </div>
+        <div class="cfg-panel-body hidden" data-cat-panel="rede">
+          <div class="cfg-group"><div class="cfg-gt">│ REDE / ONLINE</div>
+            <div class="cfg-body-text" style="padding:18px 14px;">nada por aqui ainda — reservado pra quando o jogo tiver login e progresso na nuvem.</div>
+          </div>
+        </div>
+      </main>
+
+      <aside class="cfg-right">
+        <section class="cfg-panel cfg-visual">
+          <div class="cfg-quote">"CONFIGURAR<br>TAMBÉM É PREPARAR<br>PARA O QUE VEM."</div>
+          <div class="cfg-planet"></div>
+          <div class="cfg-station"><div class="cfg-arm"></div><div class="cfg-arm a2"></div><div class="cfg-arm a3"></div><div class="cfg-arm a4"></div><div class="cfg-core"></div></div>
+        </section>
+        <section class="cfg-panel cfg-info">
+          <div class="cfg-body-text">
+            
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <div class="confirm-overlay hidden" id="reset-progress-confirm">
+      <div class="confirm-box">
+        <div class="confirm-title">APAGAR TODO O PROGRESSO?</div>
+        <div class="confirm-body">essa ação não pode ser desfeita.</div>
+        <div class="confirm-btn-row">
+          <button class="secondary-btn" id="reset-progress-cancel">CANCELAR</button>
+          <button class="secondary-btn danger" id="reset-progress-confirm-btn">APAGAR</button>
+        </div>
+      </div>
+    </div>
+
+    <button class="screen-back-btn" id="settings-back-btn">&lt; VOLTAR</button>
+  </div>
+
+  <!-- ===================== Créditos ===================== -->
+  <div id="creditos-screen" class="hidden cr-screen">
+    <div class="cr-roll">
+      <header class="cr-logo">
+        <h1>SINAL</h1>
+        <h2>ÚLTIMO NÓ</h2>
+      </header>
+
+      <section class="cr-sec">
+        <h3>UM JOGO DE</h3>
+        <p class="cr-name">Nicolas Vieira</p>
+      </section>
+
+      <section class="cr-sec">
+        <h3>DIREÇÃO, DESIGN E PROGRAMAÇÃO</h3>
+        <p>Nicolas Vieira</p>
+      </section>
+      <section class="cr-sec">
+        <h3>ARTE E INTERFACE</h3>
+        <p>Nicolas Vieira</p>
+      </section>
+      <section class="cr-sec">
+        <h3>ROTEIRO E UNIVERSO</h3>
+        <p>Nicolas Vieira</p>
+      </section>
+      <section class="cr-sec">
+        <h3>TRILHA SONORA E EFEITOS</h3>
+        <p>Nicolas Vieira</p>
+      </section>
+
+      <section class="cr-sec">
+        <h3>TESTES E APOIO</h3>
+        <p>Amigos e comunidade</p>
+        <p>Todos que acreditaram</p>
+      </section>
+
+      <section class="cr-sec">
+        <h3>INSPIRAÇÃO</h3>
+        <p>Teoria da Floresta Negra</p>
+        <p class="cr-dim">Liu Cixin, “O Problema dos Três Corpos”</p>
+      </section>
+
+      <section class="cr-sec">
+        <h3>FEITO COM</h3>
+        <p>HTML, CSS e JavaScript</p>
+        <p>Web Audio API</p>
+        <p>Ferramentas open source</p>
+      </section>
+
+      <div class="cr-end">
+        OBRIGADO POR FAZER PARTE DESSA JORNADA.
+        <small>abrigo ou jaula. resgate ou entrega.</small>
+      </div>
+    </div>
+
+    <button class="screen-back-btn" id="creditos-back-btn">&lt; VOLTAR AO MENU</button>
+  </div>
+
+  <!-- ===================== Seleção de Setor (rota) ===================== -->
+  <div id="level-select" class="hidden diagram-screen">
+    <div id="sector-header">
+      <div>
+        <div class="eyebrow mono">ROTA DE NAVEGAÇÃO</div>
+        <h1 class="screen-title">SETORES</h1>
+      </div>
+      <div class="sector-header-right">
+        <div class="diagram-readout mono">
+          <div class="label">PROGRESSO</div>
+          <div class="value" id="sector-progress-value">1 / 5</div>
+        </div>
+        <button class="eq-anomaly-btn" id="menu-equacao" title="anomalia">Ξ</button>
+      </div>
+    </div>
+
+    <div class="diagram-main-area">
+      <div class="diagram-wrap">
+        <svg id="sector-route" viewBox="0 0 300 520"></svg>
+      </div>
+
+      <div class="detail-panel empty hud-frame hud-frame-scan" id="sector-detail-panel">
+        <div class="detail-empty-text">selecione um setor<br>na rota para ver<br>detalhes</div>
+        <div class="detail-content" id="sector-detail-content">
+          <div class="detail-sub" id="sector-detail-num"></div>
+          <div class="detail-name" id="sector-detail-name"></div>
+          <div class="detail-meta">
+            <div class="meta-item">
+              <div class="meta-label" id="sector-detail-waves-label">ONDAS</div>
+              <div class="meta-value" id="sector-detail-waves"></div>
+            </div>
+            <div class="meta-item">
+              <div class="meta-label">DIFICULDADE</div>
+              <div class="meta-value" id="sector-detail-difficulty"></div>
+            </div>
+          </div>
+          <div class="detail-desc" id="sector-detail-desc"></div>
+          <div id="sector-image-warn"></div>
+          <label class="companion-toggle hidden" id="sector-companion-toggle">
+            <input type="checkbox" id="sector-companion-checkbox">
+            levar a nave-companheira
+          </label>
+          <button class="detail-btn" id="sector-detail-btn"></button>
+        </div>
+      </div>
+
+      <aside class="hud-readout-panel hud-frame" id="sector-loadout-panel">
+        <div class="hud-readout-title">CARREGAMENTO ATUAL</div>
+        <div class="loadout-row">
+          <div class="arsenal-thumb"><div class="icon-hull" id="loadout-hull-icon"></div></div>
+          <div><div class="loadout-name" id="loadout-hull-name"></div><div class="loadout-sub">CASCO</div></div>
+        </div>
+        <div class="loadout-row">
+          <div class="arsenal-thumb"><div class="icon-flame" id="loadout-propulsor-icon"></div></div>
+          <div><div class="loadout-name" id="loadout-propulsor-name"></div><div class="loadout-sub">PROPULSOR</div></div>
+        </div>
+        <div class="hud-readout-row"><span>ARMAS</span><span id="loadout-weapons">0/0</span></div>
+        <div class="hud-readout-row"><span>COMPANHEIRA</span><span id="loadout-companion">—</span></div>
+        <div class="hud-readout-row"><span>SUCATA</span><span id="loadout-scrap">0</span></div>
+      </aside>
+    </div>
+
+    <div class="diagram-footer-row">
+      <button class="screen-back-btn" id="sector-back-btn">&lt; VOLTAR AO MENU</button>
+    </div>
+  </div>
+
+  <!-- ===================== Equação (Ξ) ===================== -->
+  <!-- 11 incógnitas, reveladas por fragmentos de lore espalhados pelos
+       atos (ver level.lore com {text, symbol}). Ao completar todas, o
+       campo de resposta libera — a resposta certa é conferida por hash,
+       nunca fica em texto puro no código. -->
+  <!-- Tutorial — só na primeira fase, logo depois do texto de abertura -->
+  <div id="tutorial-screen" class="hidden">
+    <div id="tutorial-text"></div>
+    <div id="tutorial-choice" class="hidden">
+      <button id="tutorial-manual" class="bare-key-btn"><span class="bare-key">M</span>MANUAL — atira só quando você clica</button>
+      <button id="tutorial-auto" class="bare-key-btn"><span class="bare-key">A</span>AUTOMÁTICO — atira sozinho perto de inimigos</button>
+    </div>
+    <div id="tutorial-hint">toque ou pressione qualquer tecla para continuar</div>
+  </div>
+
+  <!-- Escolha de descer no planeta ou não (protótipo) — sem caixa, só
+       texto flutuante e atalhos de tecla (B = descer, S = seguir/sair) -->
+  <div id="planet-choice" class="hidden">
+    <div id="planet-choice-text">sinal de atmosfera estável. a superfície parece intacta.</div>
+    <div id="planet-choice-buttons">
+      <button id="planet-choice-yes" class="bare-key-btn"><span class="bare-key">B</span>DESCER</button>
+      <button id="planet-choice-no" class="bare-key-btn"><span class="bare-key">S</span>SEGUIR EM FRENTE</button>
+    </div>
+  </div>
+
+  <div id="planet-gameover" class="hidden">
+    <h1>O ECO SE APAGOU</h1>
+    <p id="planet-gameover-text"></p>
+    <p id="planet-gameover-score"></p>
+    <div id="planet-gameover-buttons">
+      <button id="planet-gameover-retry" class="bare-key-btn"><span class="bare-key">R</span>RECOMEÇAR</button>
+      <button id="planet-gameover-map" class="bare-key-btn"><span class="bare-key">M</span>VOLTAR AO MAPA</button>
+    </div>
+  </div>
+
+  <div id="equation-screen" class="hidden eq-screen">
+    <div class="eq-header">
+      <div class="eyebrow mono">ANOMALIA</div>
+      <h1 class="screen-title">Ξ</h1>
+    </div>
+    <div class="eq-formula mono" id="equation-formula"></div>
+    <div class="eq-clues" id="equation-clues"></div>
+    <div class="eq-answer-hint" id="equation-answer-hint"></div>
+    <div class="eq-answer-form" id="equation-answer-form">
+      <input type="text" id="equation-answer-input" class="eq-answer-input"
+        inputmode="decimal" placeholder="Ξ = ?" disabled autocomplete="off">
+      <button class="detail-btn" id="equation-answer-btn" disabled>VERIFICAR</button>
+    </div>
+    <div class="eq-answer-feedback" id="equation-answer-feedback"></div>
+    <div class="eq-solved-msg hidden" id="equation-solved-msg">a anomalia foi resolvida.</div>
+    <div class="eq-answer-shown hidden" id="equation-answer-shown"></div>
+    <button id="equation-replay-btn" class="bare-key-btn hidden">↺ REVER EPÍLOGO</button>
+    <button class="screen-back-btn" id="equation-back-btn">&lt; VOLTAR</button>
+  </div>
+
+  <!-- ===================== Arsenal (Armas + Melhorias + Cascos + Propulsores, tudo junto) ===================== -->
+  <div id="upgrades-screen" class="hidden arsenal-screen">
+    <div class="arsenal-topbar">
+      <div class="arsenal-brand">
+        <h1>SINAL // ÚLTIMO NÓ</h1>
+        <small>ARSENAL &nbsp;■&nbsp; SISTEMAS DA NAVE</small>
+      </div>
+      <div class="arsenal-scrap">
+        <div class="label">SUCATA</div>
+        <div class="value">⚙ <span id="upgrades-scrap-value">0</span></div>
+      </div>
+    </div>
+
+    <div class="arsenal-layout">
+      <aside class="arsenal-sidebar">
+        <section class="arsenal-panel">
+          <div class="arsenal-section-title">ARMAS</div>
+          <div id="arsenal-weapons-list"></div>
+        </section>
+        <section class="arsenal-panel" style="margin-top:14px;">
+          <div class="arsenal-section-title">MELHORIAS</div>
+          <div id="arsenal-upgrades-list"></div>
+        </section>
+      </aside>
+
+      <section class="arsenal-maincol">
+        <div class="arsenal-panel arsenal-hero" id="arsenal-hero">
+          <div class="detail-empty-text">selecione uma arma ou melhoria<br>na lista à esquerda</div>
+          <div id="arsenal-hero-content" class="arsenal-hero-content">
+            <h2 id="arsenal-hero-name"></h2>
+            <h3 id="arsenal-hero-sub"></h3>
+            <p id="arsenal-hero-desc"></p>
+            <div id="arsenal-hero-skins" class="weapon-skin-row"></div>
+          </div>
+        </div>
+        <div class="arsenal-panel arsenal-tree hidden" id="arsenal-tree-panel">
+          <div class="arsenal-tree-title">ÁRVORE DE NÍVEIS</div>
+          <div class="arsenal-nodes" id="arsenal-nodes"></div>
+        </div>
+        <div class="arsenal-panel arsenal-descbox" id="arsenal-descbox">
+          <div class="arsenal-desc">
+            <div class="cap">DESCRIÇÃO</div>
+            <p id="arsenal-desc-text"></p>
+          </div>
+          <div class="arsenal-cost">
+            <div class="cap">CUSTO</div>
+            <div class="arsenal-price" id="arsenal-price"></div>
+            <button class="arsenal-action-btn" id="arsenal-action-btn"></button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="arsenal-rightcol">
+        <section class="arsenal-panel">
+          <div class="arsenal-section-title" id="arsenal-stats-title">ESTATÍSTICAS</div>
+          <div id="arsenal-stats"></div>
+        </section>
+        <section class="arsenal-panel">
+          <div class="arsenal-section-title">CASCOS</div>
+          <div id="arsenal-hulls-list" class="arsenal-mini-grid"></div>
+        </section>
+        <section class="arsenal-panel">
+          <div class="arsenal-section-title">PROPULSORES</div>
+          <div id="arsenal-propulsors-list" class="arsenal-mini-grid"></div>
+        </section>
+      </aside>
+    </div>
+
+    <div class="arsenal-bottom">
+      <button class="screen-back-btn" id="upgrades-back-btn">&lt; VOLTAR AO MENU</button>
+    </div>
+  </div>
+
+  <!-- Escurecimento de tela: aparece antes da tela de fase concluída -->
+  <div id="fade-overlay"></div>
+
+  <!-- ===================== Fase concluída ===================== -->
   <div id="level-complete" class="hidden">
     <h1>SETOR CONCLUÍDO</h1>
     <p id="level-complete-score">pontos: 0</p>
+    <p id="level-complete-cost"></p>
     <p id="level-complete-sub"></p>
     <button id="next-level-btn">PRÓXIMO SETOR</button>
     <button id="back-to-map-btn" class="secondary-btn">voltar ao mapa</button>
   </div>
 </div>
-
+<!-- Controles de toque (celular): joystick à esquerda, direita = atirar/mirar (planetas e tiro manual), TEMPO (planeta Tempo) e pausa -->
+<div id="touch-controls" class="hidden">
+  <div id="tc-move" class="tc-stick"><div class="tc-knob"></div></div>
+  <div id="tc-aim" class="tc-stick tc-right hidden"><div class="tc-knob"></div><span class="tc-label">ATIRAR</span></div>
+  <button id="tc-time" class="tc-btn hidden" type="button">TEMPO</button>
+  <button id="tc-pause" class="tc-btn tc-small" type="button">II</button>
+</div>
+<div id="rotate-hint"><div>gire o aparelho<br><small>o jogo é jogado na horizontal</small></div></div>
+<script src="src/js/planets.js"></script>
 <script src="src/js/game.js"></script>
 </body>
 </html>
